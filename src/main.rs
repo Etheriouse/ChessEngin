@@ -51,22 +51,24 @@ fn main() {
     // println!("time evaluate_v3: {:?}", duration3);
     // println!("time evaluate_v4: {:?}", duration4);
 
-    // white mat by 2 white 3 black thinking power
-    // 8 □ □ □ □ □ ♖ ♔ □
-    // 7 ♙ ♙ ♙ □ □ □ ♙ ♙
-    // 6 □ □ □ □ ♖ □ □ □
-    // 5 □ □ □ □ ♙ □ □ □
-    // 4 □ ♗ ♛ ♘ ♟ □ □ □
-    // 3 □ □ □ □ ♟ □ □ □
-    // 2 ♟ ♟ □ □ □ □ ♟ ♕
-    // 1 □ □ □ ♜ □ ♚ □ □
-    //   a b c d e f g h
-
-    ia_vs_ia();
-
-    return;
+    let mut chess = Engin::classic(true);
+    let ia = Robot::level(4); // level of evaluate function
 
 
+    let start = Instant::now();
+    ia.alpha_beta(5, &mut chess, true);
+    let d = start.elapsed();
+    println!("{:?}", d);
+
+
+    let start = Instant::now();
+    ia.minmax(5, &mut chess, true);
+    let d = start.elapsed();
+    println!("{:?}", d);
+
+}
+
+pub fn man_vs_ia() {
     let mut engin = Engin::classic(true);
     let robot = Robot::level(4);
     let strenght = 4;
@@ -176,8 +178,6 @@ fn main() {
             println!("time black");
             break;
         }
-
-
 
         match engin.history().last() {
             Some(mv) => half_mv += mv.to_string().as_str(),

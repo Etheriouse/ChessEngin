@@ -176,7 +176,107 @@ impl Robot {
         return reach;
     }
 
-    pub fn alpha_beta() {}
+    pub fn alpha_beta(&self, depth: u8, engin: &mut Engin, camp: bool) -> Option<Move> {
+        let mut best = None;
+        let mut reach = -f32::INFINITY;
+        let alpha = -f32::INFINITY;
+        let beta = f32::INFINITY;
+        for i in 0..SIZE {
+            for j in 0..SIZE {
+                let from = Pos::is(i, j);
+                match engin.get(&from) {
+                    Some(piece) => {
+                        if !(piece.color ^ camp) {
+                            for to_mv in engin.moves(&from) {
+                                let ctx = engin.do_mv(&to_mv);
+                                let tmp =
+                                    self.alpha_beta_(depth - 1, engin, !camp, camp, alpha, beta);
+                                if best.is_none() || tmp > reach {
+                                    best = Some(to_mv);
+                                    reach = reach.max(tmp);
+                                }
+                                engin.undo_mv(&to_mv, ctx);
+                            }
+                        }
+                    }
+                    None => continue,
+                }
+            }
+        }
+        return best;
+    }
+
+    fn alpha_beta_(
+        &self,
+        depth: u8,
+        engin: &mut Engin,
+        cp: bool,
+        camp: bool,
+        mut alpha: f32,
+        mut beta: f32,
+    ) -> f32 {
+        let mut reach = if cp == camp {
+            -f32::INFINITY
+        } else {
+            f32::INFINITY
+        };
+
+        if engin.checkmate(cp) {
+            return reach;
+        }
+        if engin.stalemate(cp) {
+            return -5.0f32;
+        }
+
+        if depth == 0 {
+            return self.evaluate_v3(engin, camp);
+        }
+
+        for i in 0..SIZE {
+            for j in 0..SIZE {
+                let from = Pos::is(i, j);
+                match engin.get(&from) {
+                    Some(piece) => {
+                        if !(piece.color ^ cp) {
+                            for to_mv in engin.moves(&from) {
+                                let ctx = engin.do_mv(&to_mv);
+
+                                let value =
+                                    self.alpha_beta_(depth - 1, engin, !cp, camp, alpha, beta);
+
+                                if cp != camp {
+                                    // min node
+                                    beta = beta.min(value);
+                                    if alpha >= beta {
+                                        engin.undo_mv(&to_mv, ctx);
+                                        return beta;
+                                    }
+                                } else {
+                                    // max node
+                                    alpha = alpha.max(value);
+                                    if alpha >= beta {
+                                        engin.undo_mv(&to_mv, ctx);
+                                        return alpha;
+                                    }
+                                }
+
+                                reach = if cp == camp {
+                                    reach.max(value)
+                                } else {
+                                    reach.min(value)
+                                };
+
+                                engin.undo_mv(&to_mv, ctx);
+                            }
+                        }
+                    }
+                    None => continue,
+                }
+            }
+        }
+
+        return reach;
+    }
 
     /**
      * Just material
