@@ -62,8 +62,13 @@ fn main() {
     // 1 □ □ □ ♜ □ ♚ □ □
     //   a b c d e f g h
 
+    ia_vs_ia();
+
+    return;
+
+
     let mut engin = Engin::classic(true);
-    let robot = Robot::new();
+    let robot = Robot::level(4);
     let strenght = 4;
 
     let max_turn = 200;
@@ -202,12 +207,13 @@ pub fn ia_vs_ia() {
     let turn = 300;
     let mut who_play = white;
     let mut half_mv = String::new();
-    let mut black_time = Duration::new(60 * 20, 0);
-    let mut white_time = Duration::new(60 * 20, 0);
+    let mut black_time = Duration::new(60 * 40, 0);
+    let mut white_time = Duration::new(60 * 40, 0);
 
     for i in 0..turn {
+        println!("{}", engin);
         let start = Instant::now();
-        let mv = robot.minmax(3, &mut engin, who_play);
+        let mv = robot.minmax(4, &mut engin, who_play);
         let d = start.elapsed();
         println!(
             "{} thinking: {:.3?}",
@@ -215,10 +221,11 @@ pub fn ia_vs_ia() {
             d
         );
         if who_play {
-            white_time = white_time.sub(d);
+            white_time = white_time.saturating_sub(d);
         } else {
-            black_time = black_time.sub(d);
+            black_time = black_time.saturating_sub(d);
         }
+
         match mv {
             Some(mve) => engin.mv(&mve, who_play, true),
             None => {
@@ -244,14 +251,34 @@ pub fn ia_vs_ia() {
             break;
         }
 
-        // println!("{:?}", if engin.history().last() );
+        if engin.checkmate(!who_play) {
+            println!("mate");
+            break;
+        }
+
+        if engin.stalemate(!who_play) {
+            println!("mate");
+            break;
+        }
+
+        if white_time.is_zero() {
+            println!("time white");
+            break;
+        }
+
+        if black_time.is_zero() {
+            println!("time black");
+            break;
+        }
+
+
+
         match engin.history().last() {
             Some(mv) => half_mv += mv.to_string().as_str(),
             None => (),
         }
         half_mv += " ";
 
-        println!("{}", engin);
         if !who_play && i > 0 {
             println!("{}: {}", i / 2, half_mv);
             println!(

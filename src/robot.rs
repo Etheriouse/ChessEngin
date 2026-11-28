@@ -76,11 +76,17 @@ const KING_TABLE: [[f32; 8]; 8] = [
     [0.20, 0.30, 0.10, 0.00, 0.00, 0.10, 0.30, 0.20],
 ];
 
-pub struct Robot {}
+pub struct Robot {
+    level: u8
+}
 
 impl Robot {
     pub fn new() -> Self {
-        Self {}
+        Self {level: 3}
+    }
+
+    pub fn level(l: u8) -> Self {
+        Self { level: l }
     }
 
     pub fn do_mv(engin: &Engin) -> Move {
@@ -133,7 +139,12 @@ impl Robot {
         }
 
         if depth == 0 {
-            return self.evaluate_v3(engin, camp);
+            return match self.level {
+                1 => self.evaluate_v1(engin, camp),
+                2 => self.evaluate_v2(engin, camp),
+                3 => self.evaluate_v3(engin, camp),
+                _ => self.evaluate_v4(engin, camp),
+            }
         }
 
         for i in 0..SIZE {
