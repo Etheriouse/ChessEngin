@@ -1,12 +1,12 @@
 use std::{
     io::Write,
-    ops::Sub,
+    ops::{Add, Sub},
     println,
     time::{Duration, Instant},
 };
 
 use crate::{
-    chess::Pos,
+    chess::{Piece, Pos, Type},
     engin::{Engin, Move},
     robot::Robot,
 };
@@ -14,8 +14,13 @@ use crate::{
 mod chess;
 mod engin;
 mod robot;
+mod benchmark;
 
 fn main() {
+    
+    benchmark::search(4, 10);
+    benchmark::evalutate(1000);
+   
     // // let before = engin.clone();
 
     // // let mv = Move {
@@ -50,27 +55,13 @@ fn main() {
     // println!("time evaluate_v2: {:?}", duration2);
     // println!("time evaluate_v3: {:?}", duration3);
     // println!("time evaluate_v4: {:?}", duration4);
-
-    let mut chess = Engin::classic(true);
-    let ia = Robot::level(4); // level of evaluate function
-
-
-    let start = Instant::now();
-    ia.alpha_beta(5, &mut chess, true);
-    let d = start.elapsed();
-    println!("{:?}", d);
-
-
-    let start = Instant::now();
-    ia.minmax(5, &mut chess, true);
-    let d = start.elapsed();
-    println!("{:?}", d);
-
 }
+
+
 
 pub fn man_vs_ia() {
     let mut engin = Engin::classic(true);
-    let robot = Robot::level(4);
+    let mut robot = Robot::level(4);
     let strenght = 4;
 
     let max_turn = 200;
@@ -202,7 +193,7 @@ pub fn man_vs_ia() {
 
 pub fn ia_vs_ia() {
     let mut engin = Engin::classic(true);
-    let robot = Robot::new();
+    let mut robot = Robot::new();
     let white = true;
     let turn = 300;
     let mut who_play = white;
@@ -270,8 +261,6 @@ pub fn ia_vs_ia() {
             println!("time black");
             break;
         }
-
-
 
         match engin.history().last() {
             Some(mv) => half_mv += mv.to_string().as_str(),

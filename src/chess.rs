@@ -36,6 +36,17 @@ impl Type {
             Type::Pawn => "",
         }
     }
+
+    pub fn value(&self) -> f32 {
+        match self {
+            Type::King => 0.0f32,
+            Type::Queen => 9.0f32,
+            Type::Rook => 5.0f32,
+            Type::Bishop => 3.3f32,
+            Type::Knight => 3.2f32,
+            Type::Pawn => 1.0f32,
+        }
+    }
 }
 
 /**
@@ -146,13 +157,6 @@ impl Piece {
     }
 
     pub fn value(&self) -> f32 {
-        match self.kind {
-            Type::King => 0.0f32,
-            Type::Queen => 9.0f32,
-            Type::Rook => 5.0f32,
-            Type::Bishop => 3.3f32,
-            Type::Knight => 3.2f32,
-            Type::Pawn => 1.0f32,
-        }
+        self.kind.value()
     }
 }

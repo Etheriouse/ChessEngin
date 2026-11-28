@@ -1,5 +1,3 @@
-use std::{num::FpCategory::Infinite, println};
-
 use crate::{
     chess::{Piece, Pos, SIZE, Type},
     engin::*,
@@ -77,27 +75,26 @@ const KING_TABLE: [[f32; 8]; 8] = [
 ];
 
 pub struct Robot {
-    level: u8
+    level: u8,
+    pub node_visit: u64,
 }
 
 impl Robot {
     pub fn new() -> Self {
-        Self {level: 3}
+        Self {
+            level: 3,
+            node_visit: 0,
+        }
     }
 
     pub fn level(l: u8) -> Self {
-        Self { level: l }
+        Self {
+            level: l,
+            node_visit: 0,
+        }
     }
 
-    pub fn do_mv(engin: &Engin) -> Move {
-        return Move {
-            from: Pos::is(0, 0),
-            to: Pos::is(0, 0),
-            prom: None,
-        };
-    }
-
-    pub fn minmax(&self, depth: u8, engin: &mut Engin, camp: bool) -> Option<Move> {
+    pub fn minmax(&mut self, depth: u8, engin: &mut Engin, camp: bool) -> Option<Move> {
         let mut best = None;
         let mut reach = -f32::INFINITY;
         for i in 0..SIZE {
@@ -124,7 +121,8 @@ impl Robot {
         return best;
     }
 
-    fn minmax_(&self, depth: u8, engin: &mut Engin, cp: bool, camp: bool) -> f32 {
+    fn minmax_(&mut self, depth: u8, engin: &mut Engin, cp: bool, camp: bool) -> f32 {
+        self.node_visit += 1;
         let mut reach = if cp == camp {
             -f32::INFINITY
         } else {
@@ -144,7 +142,7 @@ impl Robot {
                 2 => self.evaluate_v2(engin, camp),
                 3 => self.evaluate_v3(engin, camp),
                 _ => self.evaluate_v4(engin, camp),
-            }
+            };
         }
 
         for i in 0..SIZE {
@@ -176,7 +174,7 @@ impl Robot {
         return reach;
     }
 
-    pub fn alpha_beta(&self, depth: u8, engin: &mut Engin, camp: bool) -> Option<Move> {
+    pub fn alpha_beta(&mut self, depth: u8, engin: &mut Engin, camp: bool) -> Option<Move> {
         let mut best = None;
         let mut reach = -f32::INFINITY;
         let alpha = -f32::INFINITY;
@@ -207,7 +205,7 @@ impl Robot {
     }
 
     fn alpha_beta_(
-        &self,
+        &mut self,
         depth: u8,
         engin: &mut Engin,
         cp: bool,
@@ -215,6 +213,7 @@ impl Robot {
         mut alpha: f32,
         mut beta: f32,
     ) -> f32 {
+        self.node_visit += 1;
         let mut reach = if cp == camp {
             -f32::INFINITY
         } else {
@@ -276,6 +275,141 @@ impl Robot {
         }
 
         return reach;
+    }
+
+    pub fn alpha_beta_order(&mut self, depth: u8, engin: &mut Engin, camp: bool) -> Option<Move> {
+        let mut best = None;
+        let mut reach = -f32::INFINITY;
+        let alpha = -f32::INFINITY;
+        let beta = f32::INFINITY;
+        for i in 0..SIZE {
+            for j in 0..SIZE {
+                let from = Pos::is(i, j);
+                match engin.get(&from) {
+                    Some(piece) => {
+                        if !(piece.color ^ camp) {
+                            let mut mvs = engin.moves(&from);
+                            self.ordering_moves(&mut mvs, engin);
+                            for to_mv in mvs {
+                                let ctx = engin.do_mv(&to_mv);
+                                let tmp = self.alpha_beta_order_(
+                                    depth - 1,
+                                    engin,
+                                    !camp,
+                                    camp,
+                                    alpha,
+                                    beta,
+                                );
+                                if best.is_none() || tmp > reach {
+                                    best = Some(to_mv);
+                                    reach = reach.max(tmp);
+                                }
+                                engin.undo_mv(&to_mv, ctx);
+                            }
+                        }
+                    }
+                    None => continue,
+                }
+            }
+        }
+        return best;
+    }
+
+    fn alpha_beta_order_(
+        &mut self,
+        depth: u8,
+        engin: &mut Engin,
+        cp: bool,
+        camp: bool,
+        mut alpha: f32,
+        mut beta: f32,
+    ) -> f32 {
+        self.node_visit += 1;
+        let mut reach = if cp == camp {
+            -f32::INFINITY
+        } else {
+            f32::INFINITY
+        };
+
+        if engin.checkmate(cp) {
+            return reach;
+        }
+        if engin.stalemate(cp) {
+            return -5.0f32;
+        }
+
+        if depth == 0 {
+            return self.evaluate_v3(engin, camp);
+        }
+
+        let mut mvs = Vec::new();
+        for i in 0..SIZE {
+            for j in 0..SIZE {
+                let from = Pos::is(i, j);
+                if let Some(piece) = engin.get(&from) {
+                    if !(piece.color ^ cp) {
+                        mvs.extend(engin.moves(&from));
+                    }
+                }
+            }
+        }
+
+        // sort all the move insted of each vector of piece
+        self.ordering_moves(&mut mvs, engin);
+
+        for to_mv in mvs {
+            let ctx = engin.do_mv(&to_mv);
+
+            let value = self.alpha_beta_order_(depth - 1, engin, !cp, camp, alpha, beta);
+
+            if cp != camp {
+                // min node
+                beta = beta.min(value);
+                if alpha >= beta {
+                    engin.undo_mv(&to_mv, ctx);
+                    return beta;
+                }
+            } else {
+                // max node
+                alpha = alpha.max(value);
+                if alpha >= beta {
+                    engin.undo_mv(&to_mv, ctx);
+                    return alpha;
+                }
+            }
+
+            reach = if cp == camp {
+                reach.max(value)
+            } else {
+                reach.min(value)
+            };
+
+            engin.undo_mv(&to_mv, ctx);
+        }
+        return reach;
+    }
+
+    fn ordering_moves(&self, mvs: &mut Vec<Move>, engin: &Engin) {
+        mvs.sort_by(|a, b| {
+            self.predict_move(b, engin)
+                .total_cmp(&self.predict_move(a, engin))
+        });
+    }
+
+    fn predict_move(&self, mv: &Move, engin: &Engin) -> f32 {
+        let mut value = 0.0f32;
+        const FACTOR_EAT: f32 = 10.0f32;
+        // capture
+
+        if let Some(moved) = engin.get(&mv.from) {
+            if let Some(eat) = engin.get(&mv.to) {
+                value += 100.0f32 + (eat.value() * FACTOR_EAT) - moved.value();
+            }
+        }
+        if let Some(t) = mv.prom {
+            value += 200.0f32 + t.value();
+        }
+        value
     }
 
     /**
