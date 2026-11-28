@@ -2,9 +2,7 @@
 
 use core::fmt;
 use std::{
-    collections::HashMap,
-    hash::{DefaultHasher, Hash, Hasher},
-    vec, write,
+    collections::HashMap, hash::{DefaultHasher, Hash, Hasher}, vec, write,
 };
 
 use crate::chess::{Piece, Pos, SIZE, Type};
@@ -47,7 +45,7 @@ pub struct Data {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Engin {
     board: [Option<Piece>; (SIZE * SIZE) as usize],
-    played: bool,
+    pub played: bool,
 
     pub(crate) white: Data,
     pub(crate) black: Data,
@@ -166,6 +164,10 @@ impl Engin {
     }
 
     fn pawn(&self, from: &Pos, base: &mut Vec<Pos>, color_piece: bool) {
+
+        // todo 
+        // faire la pass
+
         let dir = if color_piece { -1 } else { 1 }; // vertical movement (i axis)
         let start = if color_piece { 6 } else { 1 }; // row 
 
@@ -180,7 +182,8 @@ impl Engin {
             }
         }
 
-        if from.j < SIZE - 2 {
+
+        if from.j < SIZE - 1 {
             match self.board[from.indexa(dir, 1)] {
                 None => (),
                 Some(piece) => {

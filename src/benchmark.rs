@@ -20,24 +20,24 @@ pub fn evalutate(time_loop: u64) {
         return 0;
     });
     println!("mean evaluate_v1 {:?}", d);
-     let (d, _) = mean_time(time_loop, || {
+    let (d, _) = mean_time(time_loop, || {
         ia.evaluate_v2(&mut chess, true);
         return 0;
     });
     println!("mean evaluate_v2 {:?}", d);
-     let (d, _) = mean_time(time_loop, || {
+    let (d, _) = mean_time(time_loop, || {
         ia.evaluate_v3(&mut chess, true);
         return 0;
     });
     println!("mean evaluate_v3 {:?}", d);
-     let (d, _) = mean_time(time_loop, || {
+    let (d, _) = mean_time(time_loop, || {
         ia.evaluate_v4(&mut chess, true);
         return 0;
     });
     println!("mean evaluate_v4 {:?}", d);
 }
 
-pub fn search(depth: u8, time_loop: u64) {
+pub fn search(depth: u8, time_loop: u64, not_minmax: bool) {
     let mut chess = Engin::empty(true);
     let mut ia = Robot::level(4); // level of evaluate function
     kiwipete(&mut chess);
@@ -58,12 +58,14 @@ pub fn search(depth: u8, time_loop: u64) {
     });
     println!("mean alpha_beta {:?} mean visited nodes {}", d, nodes);
 
-    let (d, nodes) = mean_time(time_loop, || {
-        ia.node_visit = 0;
-        ia.minmax(depth, &mut chess, true);
-        return ia.node_visit;
-    });
-    println!("mean minmax {:?} mean visited nodes {}", d, nodes);
+    if !not_minmax {
+        let (d, nodes) = mean_time(time_loop, || {
+            ia.node_visit = 0;
+            ia.minmax(depth, &mut chess, true);
+            return ia.node_visit;
+        });
+        println!("mean minmax {:?} mean visited nodes {}", d, nodes);
+    }
 }
 
 pub fn mean_time<F: FnMut() -> u64>(time_loop: u64, mut f: F) -> (Duration, u64) {

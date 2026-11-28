@@ -1,63 +1,40 @@
 use std::{
     io::Write,
-    ops::{Add, Sub},
     println,
     time::{Duration, Instant},
 };
 
 use crate::{
-    chess::{Piece, Pos, Type},
-    engin::{Engin, Move},
-    robot::Robot,
+    chess::Pos, engin::{Engin, Move}, interface::Window, robot::Robot,
 };
 
+// mod benchmark;
 mod chess;
 mod engin;
+mod interface;
 mod robot;
-mod benchmark;
 
 fn main() {
-    
-    benchmark::search(4, 10);
-    benchmark::evalutate(1000);
-   
-    // // let before = engin.clone();
 
-    // // let mv = Move {
-    // //     from: Pos::at("a2"),
-    // //     to: Pos::at("a4"),
-    // //     prom: None,
-    // // };
+    let mut chess = Engin::classic(true);
+    let mut ia = Robot::level(4);
+    let mut window = Window::new(&mut chess, 1600, 900, true);
 
-    // // let ctx = engin.mv(&mv, white, true);
-    // // engin.undo_mv(&mv, ctx);
+    window.set_fps(60);
+    window.load_textures();
 
-    // // assert_eq!(engin, before);
 
-    // let white = true;
-    // let start = Instant::now();
-    // robot.evaluate_v1(&engin, white);
-    // let duration1 = start.elapsed();
+    loop {
 
-    // let start = Instant::now();
-    // robot.evaluate_v2(&engin, white);
-    // let duration2 = start.elapsed();
+        if window.should_close() {
+            break;
+        } 
 
-    // let start = Instant::now();
-    // robot.evaluate_v3(&engin, white);
-    // let duration3 = start.elapsed();
+        window.handler(&mut ia);
+        window.render();
+    }
 
-    // let start = Instant::now();
-    // robot.evaluate_v4(&engin, white);
-    // let duration4 = start.elapsed();
-
-    // println!("time evaluate_v1: {:?}", duration1);
-    // println!("time evaluate_v2: {:?}", duration2);
-    // println!("time evaluate_v3: {:?}", duration3);
-    // println!("time evaluate_v4: {:?}", duration4);
 }
-
-
 
 pub fn man_vs_ia() {
     let mut engin = Engin::classic(true);

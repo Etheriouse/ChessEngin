@@ -137,12 +137,7 @@ impl Robot {
         }
 
         if depth == 0 {
-            return match self.level {
-                1 => self.evaluate_v1(engin, camp),
-                2 => self.evaluate_v2(engin, camp),
-                3 => self.evaluate_v3(engin, camp),
-                _ => self.evaluate_v4(engin, camp),
-            };
+            return self.evaluate(engin, camp);
         }
 
         for i in 0..SIZE {
@@ -228,7 +223,7 @@ impl Robot {
         }
 
         if depth == 0 {
-            return self.evaluate_v3(engin, camp);
+            return self.evaluate(engin, camp);
         }
 
         for i in 0..SIZE {
@@ -339,7 +334,7 @@ impl Robot {
         }
 
         if depth == 0 {
-            return self.evaluate_v3(engin, camp);
+            return self.evaluate(engin, camp);
         }
 
         let mut mvs = Vec::new();
@@ -410,6 +405,15 @@ impl Robot {
             value += 200.0f32 + t.value();
         }
         value
+    }
+
+    fn evaluate(&self, engin: &Engin, camp: bool) -> f32 {
+        return match self.level {
+            1 => self.evaluate_v1(engin, camp),
+            2 => self.evaluate_v2(engin, camp),
+            3 => self.evaluate_v3(engin, camp),
+            _ => self.evaluate_v4(engin, camp),
+        };
     }
 
     /**

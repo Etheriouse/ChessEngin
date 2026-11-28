@@ -1,0 +1,411 @@
+use std::{println, vec};
+
+use sola_raylib::{
+    RaylibHandle, RaylibThread,
+    color::Color,
+    drawing::RaylibDraw,
+    ffi::MouseButton,
+    math::{Rectangle, Vector2},
+    texture::Texture2D,
+};
+
+use crate::{
+    chess::{Pos, SIZE, Type},
+    engin::{Engin, Move},
+    robot::Robot,
+};
+
+// Application
+const BACKGROUND: Color = Color::new(32, 32, 32, 255);
+const BACKGROUND_PROMOTION: Color = Color::new(191, 175, 144, 255);
+
+// Échiquier
+const LIGHT: Color = Color::new(201, 185, 154, 255);
+const DARK: Color = Color::new(56, 56, 56, 255);
+
+// Pièces
+const WHITE_PIECE: Color = Color::new(226, 222, 212, 255);
+const BLACK_PIECE: Color = Color::new(98, 102, 106, 255);
+
+// Interactions
+const POSSIBLE: Color = Color::new(139, 175, 131, 255);
+const LAST_MOVE_FROM: Color = Color::new(136, 130, 90, 255);
+const LAST_MOVE_TO: Color = Color::new(166, 160, 120, 255);
+const SELECTED: Color = Color::new(214, 189, 131, 255);
+const CHECK: Color = Color::new(182, 92, 92, 255);
+const CHECKMATE: Color = Color::new(132, 47, 54, 255);
+const STALEMATE: Color = Color::new(112, 132, 145, 150); // #708491
+
+// textes
+const TEXT_PRIMARY: Color = Color::new(226, 222, 212, 255); // #E2DED4
+const TEXT_SECONDARY: Color = Color::new(160, 158, 150, 255); // #A09E96
+const TEXT_DISABLE: Color = Color::new(100, 100, 96, 255); // #646460
+
+// Accent
+const TEXT_ACCENT: Color = Color::new(201, 185, 154, 255); // #C9B99A
+
+const POSSIBLE_PROMOTION: [Type; 4] = [Type::Queen, Type::Rook, Type::Bishop, Type::Knight];
+
+pub struct Window<'a> {
+    chess: &'a mut Engin,
+    width: i32,
+    height: i32,
+    pub rl: RaylibHandle,
+    thrd: RaylibThread,
+    textures: Vec<Texture2D>,
+    sprite_size: i32,
+    xstart_chess: i32,
+    ystart_chess: i32,
+
+    select_cell: Option<Pos>,
+    select_cell_move: Vec<Move>,
+    who_play: bool,
+    pub if_prom_in_select: bool,
+    promotion: Option<Type>,
+    to_prom: Option<Pos>,
+    ia_play: bool,
+}
+
+impl<'a> Window<'a> {
+    pub fn new(chess: &'a mut Engin, width: i32, height: i32, ia_play: bool) -> Self {
+        let (rl, thrd) = sola_raylib::init()
+            .size(width, height)
+            .title("Chess")
+            .resizable()
+            .build();
+
+        let sprite_size =
+            (((if width > height { height } else { width }) / 8) as f32 * 0.90) as i32;
+        let xstart_chess = (width - sprite_size * 8) / 2;
+        let ystart_chess = (height - (sprite_size * 8)) / 4;
+
+        Self {
+            chess,
+            width,
+            height,
+            rl,
+            thrd,
+            textures: vec![],
+            sprite_size,
+            xstart_chess,
+            ystart_chess,
+            select_cell: None,
+            select_cell_move: vec![],
+            who_play: true,
+            if_prom_in_select: false,
+            promotion: None,
+            to_prom: None,
+            ia_play,
+        }
+    }
+
+    pub fn should_close(&self) -> bool {
+        return self.rl.window_should_close();
+    }
+
+    pub fn set_fps(&mut self, fps: u32) {
+        self.rl.set_target_fps(fps);
+    }
+
+    pub fn load_textures(&mut self) {
+        self.textures.push(
+            self.rl
+                .load_texture(&self.thrd, "assets/king.png")
+                .expect("Impossible de charger la texture"),
+        );
+        self.textures.push(
+            self.rl
+                .load_texture(&self.thrd, "assets/queen.png")
+                .expect("Impossible de charger la texture"),
+        );
+        self.textures.push(
+            self.rl
+                .load_texture(&self.thrd, "assets/rook.png")
+                .expect("Impossible de charger la texture"),
+        );
+        self.textures.push(
+            self.rl
+                .load_texture(&self.thrd, "assets/bishop.png")
+                .expect("Impossible de charger la texture"),
+        );
+        self.textures.push(
+            self.rl
+                .load_texture(&self.thrd, "assets/knight.png")
+                .expect("Impossible de charger la texture"),
+        );
+        self.textures.push(
+            self.rl
+                .load_texture(&self.thrd, "assets/pawn.png")
+                .expect("Impossible de charger la texture"),
+        );
+    }
+
+    pub fn handler(&mut self, robot: &mut Robot) {
+        if self.who_play == !self.chess.played && self.ia_play {
+            let optmv = robot.alpha_beta_order(4, &mut self.chess, self.who_play);
+            if let Some(mv) = optmv {
+                self.chess.mv(&mv, self.who_play, true);
+            }
+            self.who_play = !self.who_play;
+        }
+
+        if self.rl.is_window_resized() {
+            self.width = self.rl.get_render_width();
+            self.height = self.rl.get_render_height();
+            self.sprite_size = (((if self.width > self.height {
+                self.height
+            } else {
+                self.width
+            }) / 8) as f32
+                * 0.90) as i32;
+            self.xstart_chess = (self.width - self.sprite_size * 8) / 2;
+            self.ystart_chess = (self.height - (self.sprite_size * 8)) / 4;
+        }
+
+        if self
+            .rl
+            .is_mouse_button_pressed(MouseButton::MOUSE_BUTTON_LEFT)
+            || self.promotion.is_some()
+        {
+            let mouse = self.rl.get_mouse_position();
+
+            if self.if_prom_in_select {
+                let width_rect = (self.sprite_size * 4 + self.sprite_size / 2)
+                    + (self.sprite_size as f32 * 0.3f32) as i32;
+                let height_rect = self.sprite_size + self.sprite_size / 2;
+
+                let x = (self.width / 2) - (width_rect / 2);
+                let y = (self.height / 2) - (height_rect / 2);
+
+                let j = ((mouse.x - (x as f32 + self.sprite_size as f32 * 0.25f32))
+                    / (1.05f32 * self.sprite_size as f32)) as i8;
+                let i = ((mouse.y - y as f32 + self.sprite_size as f32 * 0.25f32)
+                    / (1.05f32 * self.sprite_size as f32)) as i8;
+
+                println!("{} {}", i, j);
+
+                if i == 0 && j >= 0 && j < 4 {
+                    self.promotion = Some(POSSIBLE_PROMOTION[j as usize]);
+                    self.if_prom_in_select = false;
+                }
+            } else {
+                let j = ((mouse.x - self.xstart_chess as f32) / (self.sprite_size as f32)) as i8;
+                let i = ((mouse.y - self.ystart_chess as f32) / (self.sprite_size as f32)) as i8;
+
+                let look = Pos::is(i, j);
+
+                if let Some(from) = self.select_cell {
+                    if self
+                        .chess
+                        .get(&from)
+                        .is_some_and(|p| p.kind == Type::Pawn && p.color == self.who_play)
+                        && (look.i == 0 || look.i == SIZE - 1)
+                        && self
+                            .select_cell_move
+                            .iter()
+                            .filter(|a| a.to == look)
+                            .count()
+                            > 0
+                    {
+                        self.if_prom_in_select = true;
+                        self.to_prom = Some(look);
+                        return;
+                        // do selection for promotion
+                    }
+
+                    let mv = Move {
+                        from,
+                        to: match self.to_prom {
+                            Some(to) => to,
+                            None => look,
+                        },
+                        prom: self.promotion,
+                    };
+                    self.to_prom = None;
+                    self.promotion = None;
+                    if self.select_cell_move.contains(&mv) {
+                        self.chess.mv(&mv, self.who_play, true);
+                        self.who_play = !self.who_play;
+                    }
+                    self.select_cell = None;
+                } else {
+                    if let Some(p) = self.chess.get(&look) {
+                        if self.who_play == p.color {
+                            self.select_cell_move = self.chess.moves(&look);
+                            self.select_cell = Some(look);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn render(&mut self) {
+        let mut buffer = self.rl.begin_drawing(&self.thrd);
+        buffer.clear_background(BACKGROUND);
+
+        // tmp
+        let texture_size = 256;
+
+        for i in 0..SIZE {
+            buffer.draw_text(
+                &(8 - i).to_string(),
+                self.xstart_chess - (self.sprite_size as f32 * 0.6) as i32,
+                i as i32 * self.sprite_size
+                    + self.ystart_chess
+                    + (self.sprite_size as f32 * 0.2) as i32,
+                50,
+                TEXT_SECONDARY,
+            );
+
+            for j in 0..SIZE {
+                let look = Pos::is(i, j);
+                let x = (j as i32 * self.sprite_size) + self.xstart_chess;
+                let y = (i as i32 * self.sprite_size) + self.ystart_chess;
+
+                let color_cell =
+                    Self::what_color_is_the_cell(&look, &self.select_cell, &mut *self.chess);
+
+                buffer.draw_rectangle(x, y, self.sprite_size, self.sprite_size, color_cell);
+
+                if let Some(p) = self.chess.get(&look) {
+                    let color_filter = if p.color { WHITE_PIECE } else { BLACK_PIECE };
+                    let texture: &Texture2D = match p.kind {
+                        crate::chess::Type::King => &self.textures[0],
+                        crate::chess::Type::Queen => &self.textures[1],
+                        crate::chess::Type::Rook => &self.textures[2],
+                        crate::chess::Type::Bishop => &self.textures[3],
+                        crate::chess::Type::Knight => &self.textures[4],
+                        crate::chess::Type::Pawn => &self.textures[5],
+                    };
+
+                    buffer.draw_texture_pro(
+                        texture,
+                        Rectangle::new(0.0, 0.0, texture_size as f32, texture_size as f32),
+                        Rectangle::new(
+                            x as f32,
+                            y as f32,
+                            self.sprite_size as f32,
+                            self.sprite_size as f32,
+                        ),
+                        Vector2::new(0.0, 0.0),
+                        0.0,
+                        color_filter,
+                    );
+                }
+
+                if self.select_cell.is_some() {
+                    if self
+                        .select_cell_move
+                        .iter()
+                        .filter(|a| a.to == look)
+                        .count()
+                        > 0
+                    {
+                        buffer.draw_circle(
+                            (j as i32 * self.sprite_size + self.xstart_chess)
+                                + (self.sprite_size as f32 * 0.5f32) as i32,
+                            ((i as i32 * self.sprite_size) + self.ystart_chess)
+                                + (self.sprite_size as f32 * 0.5f32) as i32,
+                            self.sprite_size as f32 * 0.2f32,
+                            POSSIBLE,
+                        );
+                    }
+                }
+            }
+        }
+        for i in 0..8 {
+            buffer.draw_text(
+                &((b'a' + i) as char).to_string(),
+                self.xstart_chess
+                    + (self.sprite_size as f32 * 0.4) as i32
+                    + self.sprite_size * i as i32,
+                self.ystart_chess + self.sprite_size * 8 + self.sprite_size / 8,
+                50,
+                TEXT_SECONDARY,
+            );
+        }
+
+        if self.if_prom_in_select {
+            let width_rect = (self.sprite_size * 4 + self.sprite_size / 2)
+                + (self.sprite_size as f32 * 0.3f32) as i32;
+            let height_rect = self.sprite_size + self.sprite_size / 2;
+
+            let x = (self.width / 2) - (width_rect / 2);
+            let y = (self.height / 2) - (height_rect / 2);
+
+            buffer.draw_rectangle(
+                x - (self.sprite_size as f32 * 0.1f32) as i32,
+                y - (self.sprite_size as f32 * 0.1f32) as i32,
+                width_rect + (self.sprite_size as f32 * 0.2f32) as i32,
+                height_rect + (self.sprite_size as f32 * 0.2f32) as i32,
+                BACKGROUND,
+            );
+            buffer.draw_rectangle(x, y, width_rect, height_rect, BACKGROUND_PROMOTION);
+
+            let tint_piece = if self.who_play {
+                WHITE_PIECE
+            } else {
+                BLACK_PIECE
+            };
+
+            let mut j = 0.0f32;
+            for tp in POSSIBLE_PROMOTION {
+                let txtr = match tp {
+                    Type::Queen => &self.textures[1],
+                    Type::Rook => &self.textures[2],
+                    Type::Bishop => &self.textures[3],
+                    Type::Knight => &self.textures[4],
+                    _ => todo!(),
+                };
+                buffer.draw_texture_pro(
+                    txtr,
+                    Rectangle::new(0.0, 0.0, texture_size as f32, texture_size as f32),
+                    Rectangle::new(
+                        x as f32 + self.sprite_size as f32 * 0.25f32 + j * self.sprite_size as f32,
+                        y as f32 + self.sprite_size as f32 * 0.25f32,
+                        self.sprite_size as f32,
+                        self.sprite_size as f32,
+                    ),
+                    Vector2::zero(),
+                    0.0f32,
+                    tint_piece,
+                );
+                j += 1.1f32;
+            }
+        }
+    }
+
+    fn what_color_is_the_cell(whr: &Pos, selc: &Option<Pos>, chess: &mut Engin) -> Color {
+        // check if last move
+
+        if let Some(p) = chess.get(whr) {
+            if selc.is_some_and(|from| from == *whr) {
+                return SELECTED;
+            }
+            match p.kind {
+                Type::King => {
+                    if chess.stalemate(p.color) {
+                        return STALEMATE;
+                    }
+                    if chess.checkmate(p.color) {
+                        return CHECKMATE;
+                    }
+                    if chess.check(p.color) {
+                        return CHECK;
+                    }
+                }
+                _ => (),
+            }
+        }
+
+        // check if stalemate checkmate mate
+
+        // even white
+        if (whr.i + whr.j) % 2 == 0 {
+            LIGHT
+        } else {
+            DARK
+        }
+    }
+}
