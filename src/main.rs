@@ -18,7 +18,7 @@ fn main() {
 
     let mut chess = Engin::classic(true);
     let mut ia = Robot::level(4);
-    let mut window = Window::new(&mut chess, 1600, 900, true);
+    let mut window = Window::new(&mut chess, 1600, 900, true, true);
 
     window.set_fps(60);
     window.load_textures();

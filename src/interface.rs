@@ -1,5 +1,8 @@
 use std::{println, vec};
 
+use sola_raylib::consts::TextureFilter;
+use sola_raylib::core::texture::RaylibTexture2D;
+
 use sola_raylib::{
     RaylibHandle, RaylibThread,
     color::Color,
@@ -25,24 +28,24 @@ const DARK: Color = Color::new(56, 56, 56, 255);
 
 // Pièces
 const WHITE_PIECE: Color = Color::new(226, 222, 212, 255);
-const BLACK_PIECE: Color = Color::new(98, 102, 106, 255);
+const BLACK_PIECE: Color = Color::new(68, 72, 76, 255);
 
 // Interactions
-const POSSIBLE: Color = Color::new(139, 175, 131, 255);
-const LAST_MOVE_FROM: Color = Color::new(136, 130, 90, 255);
-const LAST_MOVE_TO: Color = Color::new(166, 160, 120, 255);
-const SELECTED: Color = Color::new(214, 189, 131, 255);
-const CHECK: Color = Color::new(182, 92, 92, 255);
-const CHECKMATE: Color = Color::new(132, 47, 54, 255);
-const STALEMATE: Color = Color::new(112, 132, 145, 150); // #708491
+const POSSIBLE: Color = Color::new(150, 145, 138, 160);
+
+const SELECTED: Color = Color::new(172, 147, 112, 255);
+
+const LAST_MOVE_FROM: Color = Color::new(117, 108, 96, 255);
+const LAST_MOVE_TO: Color = Color::new(150, 136, 115, 255);
+
+const CHECK: Color = Color::new(120, 72, 68, 255);
+const CHECKMATE: Color = Color::new(72, 30, 36, 255);
+const STALEMATE: Color = Color::new(119, 142, 158, 190);
 
 // textes
 const TEXT_PRIMARY: Color = Color::new(226, 222, 212, 255); // #E2DED4
 const TEXT_SECONDARY: Color = Color::new(160, 158, 150, 255); // #A09E96
 const TEXT_DISABLE: Color = Color::new(100, 100, 96, 255); // #646460
-
-// Accent
-const TEXT_ACCENT: Color = Color::new(201, 185, 154, 255); // #C9B99A
 
 const POSSIBLE_PROMOTION: [Type; 4] = [Type::Queen, Type::Rook, Type::Bishop, Type::Knight];
 
@@ -57,17 +60,26 @@ pub struct Window<'a> {
     xstart_chess: i32,
     ystart_chess: i32,
 
+    who_play: bool,
+    ia_vs_ia: bool,
+    ia_play: bool,
+
     select_cell: Option<Pos>,
     select_cell_move: Vec<Move>,
-    who_play: bool,
     pub if_prom_in_select: bool,
     promotion: Option<Type>,
     to_prom: Option<Pos>,
-    ia_play: bool,
+    last_mv: Option<Move>,
 }
 
 impl<'a> Window<'a> {
-    pub fn new(chess: &'a mut Engin, width: i32, height: i32, ia_play: bool) -> Self {
+    pub fn new(
+        chess: &'a mut Engin,
+        width: i32,
+        height: i32,
+        ia_play: bool,
+        ia_vs_ia: bool,
+    ) -> Self {
         let (rl, thrd) = sola_raylib::init()
             .size(width, height)
             .title("Chess")
@@ -96,6 +108,8 @@ impl<'a> Window<'a> {
             promotion: None,
             to_prom: None,
             ia_play,
+            last_mv: None,
+            ia_vs_ia,
         }
     }
 
@@ -138,13 +152,27 @@ impl<'a> Window<'a> {
                 .load_texture(&self.thrd, "assets/pawn.png")
                 .expect("Impossible de charger la texture"),
         );
+
+        for texture in &self.textures {
+            texture.set_texture_filter(&self.thrd, TextureFilter::TEXTURE_FILTER_BILINEAR);
+        }
     }
 
     pub fn handler(&mut self, robot: &mut Robot) {
-        if self.who_play == !self.chess.played && self.ia_play {
+        if self.who_play == !self.chess.played && self.ia_play && !self.ia_vs_ia {
             let optmv = robot.alpha_beta_order(4, &mut self.chess, self.who_play);
             if let Some(mv) = optmv {
                 self.chess.mv(&mv, self.who_play, true);
+                self.last_mv = Some(mv);
+            }
+            self.who_play = !self.who_play;
+        }
+
+        if self.ia_vs_ia {
+            let optmv = robot.alpha_beta_order(5, &mut self.chess, self.who_play);
+            if let Some(mv) = optmv {
+                self.chess.mv(&mv, self.who_play, true);
+                self.last_mv = Some(mv);
             }
             self.who_play = !self.who_play;
         }
@@ -226,6 +254,7 @@ impl<'a> Window<'a> {
                     if self.select_cell_move.contains(&mv) {
                         self.chess.mv(&mv, self.who_play, true);
                         self.who_play = !self.who_play;
+                        self.last_mv = Some(mv);
                     }
                     self.select_cell = None;
                 } else {
@@ -263,8 +292,12 @@ impl<'a> Window<'a> {
                 let x = (j as i32 * self.sprite_size) + self.xstart_chess;
                 let y = (i as i32 * self.sprite_size) + self.ystart_chess;
 
-                let color_cell =
-                    Self::what_color_is_the_cell(&look, &self.select_cell, &mut *self.chess);
+                let color_cell = Self::what_color_is_the_cell(
+                    &look,
+                    &self.select_cell,
+                    &self.last_mv,
+                    &mut *self.chess,
+                );
 
                 buffer.draw_rectangle(x, y, self.sprite_size, self.sprite_size, color_cell);
 
@@ -376,13 +409,19 @@ impl<'a> Window<'a> {
         }
     }
 
-    fn what_color_is_the_cell(whr: &Pos, selc: &Option<Pos>, chess: &mut Engin) -> Color {
+    fn what_color_is_the_cell(
+        whr: &Pos,
+        selc: &Option<Pos>,
+        last: &Option<Move>,
+        chess: &mut Engin,
+    ) -> Color {
         // check if last move
 
         if let Some(p) = chess.get(whr) {
             if selc.is_some_and(|from| from == *whr) {
                 return SELECTED;
             }
+
             match p.kind {
                 Type::King => {
                     if chess.stalemate(p.color) {
@@ -398,7 +437,13 @@ impl<'a> Window<'a> {
                 _ => (),
             }
         }
+        if last.is_some_and(|mv| mv.from == *whr) {
+            return LAST_MOVE_FROM;
+        }
 
+        if last.is_some_and(|mv| mv.to == *whr) {
+            return LAST_MOVE_TO;
+        }
         // check if stalemate checkmate mate
 
         // even white
