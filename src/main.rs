@@ -5,7 +5,7 @@ use std::{
 };
 
 use crate::{
-    chess::Pos, engin::{Engin, Move}, interface::Window, robot::Robot,
+    chess::Pos, engin::{Engin, Move}, interface::{RobotSetting, Window}, robot::Robot,
 };
 
 // mod benchmark;
@@ -16,9 +16,11 @@ mod robot;
 
 fn main() {
 
+    let settings = RobotSetting::new(4);
+
     let mut chess = Engin::classic(true);
     let mut ia = Robot::level(4);
-    let mut window = Window::new(&mut chess, 1600, 900, true, true);
+    let mut window = Window::new(&mut chess, 1600, 900, true, true, settings);
 
     window.set_fps(60);
     window.load_textures();

@@ -49,6 +49,16 @@ const TEXT_DISABLE: Color = Color::new(100, 100, 96, 255); // #646460
 
 const POSSIBLE_PROMOTION: [Type; 4] = [Type::Queen, Type::Rook, Type::Bishop, Type::Knight];
 
+pub struct RobotSetting {
+    depth: u8,
+}
+
+impl RobotSetting {
+    pub fn new(depth: u8) -> Self {
+        Self { depth }
+    }
+}
+
 pub struct Window<'a> {
     chess: &'a mut Engin,
     width: i32,
@@ -70,6 +80,7 @@ pub struct Window<'a> {
     promotion: Option<Type>,
     to_prom: Option<Pos>,
     last_mv: Option<Move>,
+    settings: RobotSetting,
 }
 
 impl<'a> Window<'a> {
@@ -79,6 +90,7 @@ impl<'a> Window<'a> {
         height: i32,
         ia_play: bool,
         ia_vs_ia: bool,
+        settings: RobotSetting,
     ) -> Self {
         let (rl, thrd) = sola_raylib::init()
             .size(width, height)
@@ -110,6 +122,7 @@ impl<'a> Window<'a> {
             ia_play,
             last_mv: None,
             ia_vs_ia,
+            settings,
         }
     }
 
@@ -160,21 +173,27 @@ impl<'a> Window<'a> {
 
     pub fn handler(&mut self, robot: &mut Robot) {
         if self.who_play == !self.chess.played && self.ia_play && !self.ia_vs_ia {
-            let optmv = robot.alpha_beta_order(4, &mut self.chess, self.who_play);
-            if let Some(mv) = optmv {
-                self.chess.mv(&mv, self.who_play, true);
-                self.last_mv = Some(mv);
+            if !self.chess.stalemate(self.who_play) && !self.chess.checkmate(self.who_play) {
+                let optmv =
+                    robot.alpha_beta_order(self.settings.depth, &mut self.chess, self.who_play);
+                if let Some(mv) = optmv {
+                    self.chess.mv(&mv, self.who_play, true);
+                    self.last_mv = Some(mv);
+                }
+                self.who_play = !self.who_play;
             }
-            self.who_play = !self.who_play;
         }
 
         if self.ia_vs_ia {
-            let optmv = robot.alpha_beta_order(5, &mut self.chess, self.who_play);
-            if let Some(mv) = optmv {
-                self.chess.mv(&mv, self.who_play, true);
-                self.last_mv = Some(mv);
+            if !self.chess.stalemate(self.who_play) && !self.chess.checkmate(self.who_play) {
+                let optmv =
+                    robot.alpha_beta_order(self.settings.depth, &mut self.chess, self.who_play);
+                if let Some(mv) = optmv {
+                    self.chess.mv(&mv, self.who_play, true);
+                    self.last_mv = Some(mv);
+                }
+                self.who_play = !self.who_play;
             }
-            self.who_play = !self.who_play;
         }
 
         if self.rl.is_window_resized() {

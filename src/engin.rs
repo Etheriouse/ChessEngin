@@ -413,6 +413,12 @@ impl Engin {
     }
 
     pub fn stalemate(&mut self, camp: bool) -> bool {
+        if self.fifty_move_rule() {
+            return true;
+        }
+        if self.auto_draw() {
+            return true;
+        }
         return !self.check(camp) && !self.has_legal_moves(camp);
     }
 
