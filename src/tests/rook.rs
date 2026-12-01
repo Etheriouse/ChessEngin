@@ -6,14 +6,14 @@ use super::*;
 // ============================================================
 
 fn rook(chess: &mut Engin, white: bool, square: &str) {
-    chess.set(
+    chess._set(
         Piece::new(white, Type::Rook),
         &Pos::at(square),
     );
 }
 
 fn pawn(chess: &mut Engin, white: bool, square: &str) {
-    chess.set(
+    chess._set(
         Piece::new(white, Type::Pawn),
         &Pos::at(square),
     );
@@ -45,7 +45,7 @@ fn initial_black_rooks() {
 
 #[test]
 fn white_rook_center() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     rook(&mut chess, true, "d4");
 
     assert_moves(
@@ -62,7 +62,7 @@ fn white_rook_center() {
 
 #[test]
 fn black_rook_center() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     rook(&mut chess, false, "d4");
 
     assert_moves(
@@ -79,7 +79,7 @@ fn black_rook_center() {
 
 #[test]
 fn rook_a1() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     rook(&mut chess, true, "a1");
 
     assert_moves(
@@ -94,7 +94,7 @@ fn rook_a1() {
 
 #[test]
 fn rook_h1() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     rook(&mut chess, true, "h1");
 
     assert_moves(
@@ -109,7 +109,7 @@ fn rook_h1() {
 
 #[test]
 fn rook_a8() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     rook(&mut chess, true, "a8");
 
     assert_moves(
@@ -124,7 +124,7 @@ fn rook_a8() {
 
 #[test]
 fn rook_h8() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     rook(&mut chess, true, "h8");
 
     assert_moves(
@@ -143,7 +143,7 @@ fn rook_h8() {
 
 #[test]
 fn rook_a4() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     rook(&mut chess, true, "a4");
 
     assert_moves(
@@ -158,7 +158,7 @@ fn rook_a4() {
 
 #[test]
 fn rook_h4() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     rook(&mut chess, true, "h4");
 
     assert_moves(
@@ -173,7 +173,7 @@ fn rook_h4() {
 
 #[test]
 fn rook_d1() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     rook(&mut chess, true, "d1");
 
     assert_moves(
@@ -188,7 +188,7 @@ fn rook_d1() {
 
 #[test]
 fn rook_d8() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     rook(&mut chess, true, "d8");
 
     assert_moves(
@@ -207,7 +207,7 @@ fn rook_d8() {
 
 #[test]
 fn rook_blocked_above_by_ally() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     rook(&mut chess, true, "d4");
     pawn(&mut chess, true, "d6");
 
@@ -223,7 +223,7 @@ fn rook_blocked_above_by_ally() {
 
 #[test]
 fn rook_blocked_below_by_ally() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     rook(&mut chess, true, "d4");
     pawn(&mut chess, true, "d2");
 
@@ -239,7 +239,7 @@ fn rook_blocked_below_by_ally() {
 
 #[test]
 fn rook_blocked_left_by_ally() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     rook(&mut chess, true, "d4");
     pawn(&mut chess, true, "b4");
 
@@ -256,7 +256,7 @@ fn rook_blocked_left_by_ally() {
 
 #[test]
 fn rook_blocked_right_by_ally() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     rook(&mut chess, true, "d4");
     pawn(&mut chess, true, "f4");
 
@@ -272,7 +272,7 @@ fn rook_blocked_right_by_ally() {
 
 #[test]
 fn rook_surrounded_by_allies() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     rook(&mut chess, true, "d4");
 
     for square in ["d5", "d3", "c4", "e4"] {
@@ -288,7 +288,7 @@ fn rook_surrounded_by_allies() {
 
 #[test]
 fn rook_capture_above() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     rook(&mut chess, true, "d4");
     pawn(&mut chess, false, "d6");
 
@@ -304,7 +304,7 @@ fn rook_capture_above() {
 
 #[test]
 fn rook_capture_below() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     rook(&mut chess, true, "d4");
     pawn(&mut chess, false, "d2");
 
@@ -320,7 +320,7 @@ fn rook_capture_below() {
 
 #[test]
 fn rook_capture_left() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     rook(&mut chess, true, "d4");
     pawn(&mut chess, false, "b4");
 
@@ -336,7 +336,7 @@ fn rook_capture_left() {
 
 #[test]
 fn rook_capture_right() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     rook(&mut chess, true, "d4");
     pawn(&mut chess, false, "f4");
 
@@ -352,7 +352,7 @@ fn rook_capture_right() {
 
 #[test]
 fn rook_surrounded_by_enemies() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     rook(&mut chess, true, "d4");
 
     for square in ["d5", "d3", "c4", "e4"] {
@@ -368,7 +368,7 @@ fn rook_surrounded_by_enemies() {
 
 #[test]
 fn rook_multiple_allied_obstacles() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     rook(&mut chess, true, "d4");
 
     for square in ["d6", "d2", "b4", "f4"] {
@@ -384,7 +384,7 @@ fn rook_multiple_allied_obstacles() {
 
 #[test]
 fn rook_multiple_enemy_obstacles() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     
     rook(&mut chess, true, "d4");
 
@@ -405,7 +405,7 @@ fn rook_multiple_enemy_obstacles() {
 
 #[test]
 fn rook_mixed_obstacles() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     rook(&mut chess, true, "d4");
 
     pawn(&mut chess, true, "d6");
@@ -431,7 +431,7 @@ fn rook_mixed_obstacles() {
 
 #[test]
 fn rook_cannot_jump_over_ally() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     rook(&mut chess, true, "d4");
     pawn(&mut chess, true, "d5");
     pawn(&mut chess, false, "d7");
@@ -448,7 +448,7 @@ fn rook_cannot_jump_over_ally() {
 
 #[test]
 fn rook_cannot_jump_over_enemy() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     rook(&mut chess, true, "d4");
     pawn(&mut chess, false, "d5");
     pawn(&mut chess, false, "d7");
@@ -465,7 +465,7 @@ fn rook_cannot_jump_over_enemy() {
 
 #[test]
 fn rook_cannot_capture_piece_behind_enemy() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     rook(&mut chess, true, "d4");
     pawn(&mut chess, false, "f4");
     pawn(&mut chess, false, "h4");
@@ -486,10 +486,10 @@ fn rook_cannot_capture_piece_behind_enemy() {
 
 #[test]
 fn rook_same_moves_for_both_colors() {
-    let mut white = Engin::empty(true);
+    let mut white = Engin::_empty(true);
     rook(&mut white, true, "e4");
 
-    let mut black = Engin::empty(true);
+    let mut black = Engin::_empty(true);
     rook(&mut black, false, "e4");
 
     let white_moves = white.moves(&Pos::at("e4"));
@@ -504,7 +504,7 @@ fn rook_same_moves_for_both_colors() {
 
 #[test]
 fn black_rook_with_allied_and_enemy_obstacles() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     rook(&mut chess, false, "d4");
 
     pawn(&mut chess, false, "d6");

@@ -13,11 +13,11 @@ use super::*;
 // ============================================================
 
 fn put(chess: &mut Engin, white: bool, kind: Type, square: &str) {
-    chess.set(Piece::new(white, kind), &Pos::at(square));
+    chess._set(Piece::new(white, kind), &Pos::at(square));
 }
 
 fn position(white_king: &str, black_king: &str) -> Engin {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     put(&mut chess, true, Type::King, white_king);
     put(&mut chess, false, Type::King, black_king);
 

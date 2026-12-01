@@ -14,6 +14,7 @@ use sola_raylib::{
     texture::Texture2D,
 };
 
+use crate::interface::ResultGame::{BlackMat, Stalemate, WhiteMat};
 use crate::robot::TypeSearch;
 use crate::{
     chess::{Pos, SIZE, Type},
@@ -57,6 +58,12 @@ pub struct RobotSetting {
     algorithm: TypeSearch,
 }
 
+pub enum ResultGame {
+    WhiteMat,
+    BlackMat,
+    Stalemate,
+}
+
 impl RobotSetting {
     pub fn new(depth: u8, algorithm: TypeSearch) -> Self {
         Self { depth, algorithm }
@@ -90,9 +97,11 @@ pub struct Window<'a> {
     time_black: Duration,
     p_start: Instant,
 
+    result_game: Option<ResultGame>,
+
     dyna_evaluation: f32,
     showed_eval: f32,
-
+    min: u64,
     handle_robot: Option<JoinHandle<Option<Move>>>,
 }
 
@@ -114,7 +123,7 @@ impl<'a> Window<'a> {
 
         let sprite_size =
             (((if width > height { height } else { width }) / 8) as f32 * 0.90) as i32;
-        let xstart_chess = (width - sprite_size * 8) / 2;
+        let xstart_chess = (width - sprite_size * 8) / 4;
         let ystart_chess = (height - (sprite_size * 8)) / 4;
 
         Self {
@@ -138,11 +147,13 @@ impl<'a> Window<'a> {
             ia_vs_ia,
             settings,
             handle_robot: None,
+            min,
             time_black: Duration::new(60 * min, 0),
             time_white: Duration::new(60 * min, 0),
             p_start: Instant::now(),
             dyna_evaluation: 0.0f32,
             showed_eval: 0.0f32,
+            result_game: None,
         }
     }
 
@@ -192,10 +203,16 @@ impl<'a> Window<'a> {
     }
 
     pub fn handler(&mut self, robot: &mut Robot, delta: f32) {
+        if self.result_game.is_some() {
+            if self.rl.is_key_pressed(sola_raylib::ffi::KeyboardKey::KEY_R) {
+                self.restart();
+            }
+            return;
+        }
+
         if self.who_play == !self.chess.played && self.ia_play && !self.ia_vs_ia {
             if !self.chess.stalemate(self.who_play) && !self.chess.checkmate(self.who_play) {
                 if self.handle_robot.is_none() {
-                    self.p_start = Instant::now();
                     self.handle_robot = Some(robot.search(
                         self.settings.depth,
                         &mut self.chess,
@@ -207,13 +224,6 @@ impl<'a> Window<'a> {
                         if let Some(handle) = self.handle_robot.take() {
                             match handle.join() {
                                 Ok(Some(mv)) => {
-                                    if self.who_play {
-                                        self.time_white =
-                                            self.time_white.saturating_sub(self.p_start.elapsed());
-                                    } else {
-                                        self.time_black =
-                                            self.time_black.saturating_sub(self.p_start.elapsed());
-                                    }
                                     self.chess.mv(&mv, self.who_play, true);
                                     self.last_mv = Some(mv);
                                     self.who_play = !self.who_play;
@@ -232,7 +242,6 @@ impl<'a> Window<'a> {
         if self.ia_vs_ia {
             if !self.chess.stalemate(self.who_play) && !self.chess.checkmate(self.who_play) {
                 if self.handle_robot.is_none() {
-                    self.p_start = Instant::now();
                     self.handle_robot = Some(robot.search(
                         self.settings.depth,
                         &mut self.chess,
@@ -244,13 +253,6 @@ impl<'a> Window<'a> {
                         if let Some(handle) = self.handle_robot.take() {
                             match handle.join() {
                                 Ok(Some(mv)) => {
-                                    if self.who_play {
-                                        self.time_white =
-                                            self.time_white.saturating_sub(self.p_start.elapsed());
-                                    } else {
-                                        self.time_black =
-                                            self.time_black.saturating_sub(self.p_start.elapsed());
-                                    }
                                     self.chess.mv(&mv, self.who_play, true);
                                     self.last_mv = Some(mv);
                                     self.who_play = !self.who_play;
@@ -275,7 +277,7 @@ impl<'a> Window<'a> {
                 self.width
             }) / 8) as f32
                 * 0.90) as i32;
-            self.xstart_chess = (self.width - self.sprite_size * 8) / 2;
+            self.xstart_chess = (self.width - self.sprite_size * 8) / 4;
             self.ystart_chess = (self.height - (self.sprite_size * 8)) / 4;
         }
 
@@ -373,13 +375,52 @@ impl<'a> Window<'a> {
             }
             self.showed_eval = Self::round(self.showed_eval, 2);
         }
+
+        if self.who_play {
+            self.time_white = self.time_white.saturating_sub(self.p_start.elapsed());
+        } else {
+            self.time_black = self.time_black.saturating_sub(self.p_start.elapsed());
+        }
+        self.p_start = Instant::now();
+
+        if self.time_black.is_zero() && self.time_white.is_zero()
+            || self.chess.stalemate(self.who_play)
+        {
+            self.result_game = Some(Stalemate);
+        }
+
+        if self.time_white.is_zero() || self.chess.checkmate(true) {
+            self.result_game = Some(WhiteMat);
+        }
+
+        if self.time_black.is_zero() || self.chess.checkmate(false) {
+            self.result_game = Some(BlackMat);
+        }
     }
+
+    fn restart(&mut self) {
+        self.chess.restart();
+        self.select_cell = None;
+        self.select_cell_move = vec![];
+        self.who_play = true;
+        self.if_prom_in_select = false;
+        self.promotion = None;
+        self.to_prom = None;
+        self.handle_robot = None;
+        self.time_black = Duration::new(60 * self.min, 0);
+        self.time_white = Duration::new(60 * self.min, 0);
+        self.p_start = Instant::now();
+        self.dyna_evaluation = 0.0f32;
+        self.showed_eval = 0.0f32;
+        self.result_game = None;
+    }
+
     pub fn round(value: f32, decimals: u32) -> f32 {
         let factor = 10.0_f32.powi(decimals as i32);
         (value * factor).round() / factor
     }
 
-    pub fn render(&mut self, delta: f32) {
+    pub fn render(&mut self, _: f32) {
         let mut buffer = self.rl.begin_drawing(&self.thrd);
         buffer.clear_background(BACKGROUND);
 
@@ -559,6 +600,44 @@ impl<'a> Window<'a> {
             (self.sprite_size as f32 * 0.5f32) as i32,
             TEXT_PRIMARY,
         );
+
+        let (my_time, ad_time) = if self.chess.played {
+            (self.time_white.as_secs(), self.time_black.as_secs())
+        } else {
+            (self.time_black.as_secs(), self.time_white.as_secs())
+        };
+
+        buffer.draw_text(
+            &format!("{}min {}s", ad_time / 60, ad_time % 60),
+            self.xstart_chess + (self.sprite_size * 8 + self.sprite_size / 2),
+            self.ystart_chess,
+            font_s,
+            TEXT_DISABLE,
+        );
+
+        buffer.draw_text(
+            &format!("{}min {}s", my_time / 60, my_time % 60),
+            self.xstart_chess + (self.sprite_size * 8 + self.sprite_size / 2),
+            self.ystart_chess + (adverse_eval_h + my_eval_h + (self.height as f32) * 0.01f32) as i32,
+            font_s,
+            TEXT_DISABLE,
+        );
+
+        if let Some(res) = &self.result_game {
+            let txt = match res {
+                WhiteMat => "Black wins by checkmate!",
+                BlackMat => "White wins by checkmate!",
+                Stalemate => "Draw by stalemate!",
+            };
+
+            buffer.draw_text(
+                &format!("Result:\n{}", txt),
+                self.xstart_chess + (self.sprite_size * 8 + self.sprite_size / 8),
+                ((self.height as f32) * 0.5f32) as i32,
+                font_s,
+                TEXT_SECONDARY,
+            );
+        }
     }
 
     pub fn normalize(value: f32, inf: f32, sup: f32, scale: f32) -> f32 {

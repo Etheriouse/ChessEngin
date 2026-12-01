@@ -2,7 +2,9 @@
 
 use core::fmt;
 use std::{
-    collections::HashMap, hash::{DefaultHasher, Hash, Hasher}, vec, write,
+    collections::HashMap,
+    hash::{DefaultHasher, Hash, Hasher},
+    vec, write,
 };
 
 use crate::chess::{Piece, Pos, SIZE, Type};
@@ -51,6 +53,7 @@ pub struct Engin {
     pub(crate) black: Data,
 
     halfmove_clock: u16,
+    pub(crate) halfmove: u16,
     pub(crate) pass: Option<Pos>,
     pub(crate) castle_rule: [bool; 4],
 
@@ -164,8 +167,7 @@ impl Engin {
     }
 
     fn pawn(&self, from: &Pos, base: &mut Vec<Pos>, color_piece: bool) {
-
-        // todo 
+        // todo
         // faire la pass
 
         let dir = if color_piece { -1 } else { 1 }; // vertical movement (i axis)
@@ -181,7 +183,6 @@ impl Engin {
                 }
             }
         }
-
 
         if from.j < SIZE - 1 {
             match self.board[from.indexa(dir, 1)] {
@@ -298,6 +299,7 @@ pub struct UndoCtx {
     black_king: Pos,
     moved: Piece,
     halfmove_clock: u16, // if 100 -> match nulle (remi a 0 si joue pawn or capture sinon +1)
+    halfmove: u16, 
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Hash)]
@@ -482,6 +484,7 @@ impl Engin {
         self.pass = ctx.pass;
 
         self.halfmove_clock = ctx.halfmove_clock;
+        self.halfmove = ctx.halfmove;
         self.white.king = ctx.white_king;
         self.black.king = ctx.black_king;
     }
@@ -502,6 +505,7 @@ impl Engin {
             black_king: self.black.king,
             moved,
             halfmove_clock: self.halfmove_clock,
+            halfmove: self.halfmove,
         };
 
         let head = match mv.prom {
@@ -788,6 +792,7 @@ impl Engin {
                 _eat: HashMap::new(),
             },
             halfmove_clock: 0,
+            halfmove: 0,
             castle_rule: [true; 4],
             pass: None,
             history: vec![],
@@ -796,7 +801,7 @@ impl Engin {
         }
     }
 
-    pub fn empty(played: bool) -> Self {
+    pub fn _empty(played: bool) -> Self {
         Self {
             board: [None; (SIZE * SIZE) as usize],
             played,
@@ -810,6 +815,7 @@ impl Engin {
                 // king: Pos::is(0, 3),
                 _eat: HashMap::new(),
             },
+            halfmove: 0,
             halfmove_clock: 0,
             castle_rule: [false; 4],
             pass: None,
@@ -833,13 +839,60 @@ impl Engin {
     pub fn history(&self) -> &Vec<String> {
         return &self.history;
     }
+
+    pub fn restart(&mut self) {
+        let mut base = [None; (SIZE * SIZE) as usize];
+        let white = [
+            Some(Piece::new(true, Type::Rook)),
+            Some(Piece::new(true, Type::Knight)),
+            Some(Piece::new(true, Type::Bishop)),
+            Some(Piece::new(true, Type::Queen)),
+            Some(Piece::new(true, Type::King)),
+            Some(Piece::new(true, Type::Bishop)),
+            Some(Piece::new(true, Type::Knight)),
+            Some(Piece::new(true, Type::Rook)),
+        ];
+        let black = [
+            Some(Piece::new(false, Type::Rook)),
+            Some(Piece::new(false, Type::Knight)),
+            Some(Piece::new(false, Type::Bishop)),
+            Some(Piece::new(false, Type::Queen)),
+            Some(Piece::new(false, Type::King)),
+            Some(Piece::new(false, Type::Bishop)),
+            Some(Piece::new(false, Type::Knight)),
+            Some(Piece::new(false, Type::Rook)),
+        ];
+        base[0..8].copy_from_slice(&black);
+        base[8..16].copy_from_slice(&[Some(Piece::new(false, Type::Pawn)); SIZE as usize]);
+        base[48..56].copy_from_slice(&[Some(Piece::new(true, Type::Pawn)); SIZE as usize]);
+        base[56..64].copy_from_slice(&white);
+
+        self.board = base;
+        self.white = Data {
+            king: Pos::at("e1"),
+            // king: Pos::is(7, 3),
+            _eat: HashMap::new(),
+        };
+        self.black = Data {
+            king: Pos::at("e8"),
+            // king: Pos::is(0, 3),
+            _eat: HashMap::new(),
+        };
+        self.halfmove_clock = 0;
+        self.halfmove = 0;
+        self.castle_rule = [true; 4];
+        self.pass = None;
+        self.history = vec![];
+        self.pos_history = vec![];
+        self.current_hash = 0;
+    }
 }
 
 /**
  * Manipulation
  */
 impl Engin {
-    pub fn set(&mut self, p: Piece, to: &Pos) {
+    pub fn _set(&mut self, p: Piece, to: &Pos) {
         self.board[to.index()] = Some(p);
         if p.kind == Type::King {
             if p.color {

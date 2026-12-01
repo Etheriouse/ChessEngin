@@ -1,5 +1,5 @@
 /**
- * 
+ *
  * TODO list upgrade
 Quiescence Search
 
@@ -21,7 +21,6 @@ TODO list evaluation
 - impl uci protocol
 - separate thread for search *
 */
-
 use std::{
     io::Write,
     println,
@@ -29,7 +28,10 @@ use std::{
 };
 
 use crate::{
-    chess::Pos, engin::{Engin, Move}, interface::{RobotSetting, Window}, robot::Robot,
+    chess::Pos,
+    engin::{Engin, Move},
+    interface::{RobotSetting, Window},
+    robot::Robot,
 };
 
 mod benchmark;
@@ -39,35 +41,41 @@ mod interface;
 mod robot;
 
 fn main() {
+    let cores = std::thread::available_parallelism().unwrap().get();
+    println!("Threads disponibles : {}", cores);
+
+    println!("{}", cores.saturating_sub(1).max(1));
+
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(cores.saturating_sub(1).max(1))
+        .build_global()
+        .unwrap();
 
     let settings = RobotSetting::new(6, robot::TypeSearch::Orderring);
 
     let mut chess = Engin::classic(true);
-    let mut ia = Robot::level(4);
+    let mut ia = Robot::level(5);
     println!("{}", ia.evaluate_v4(&mut chess, true));
     println!("{}", ia.evaluate_v4(&mut chess, false));
     let mut window = Window::new(&mut chess, 1600, 900, false, true, settings, 10);
-
 
     window.set_fps(60);
     window.load_textures();
 
     let mut delta: f32;
-    let mut last= Instant::now();
+    let mut last = Instant::now();
 
     loop {
-
         delta = (last.elapsed().as_micros() as f64 / (1_000_000 as f64)) as f32;
         last = Instant::now();
 
         if window.should_close() {
             break;
-        } 
+        }
 
         window.handler(&mut ia, delta);
         window.render(delta);
     }
-
 }
 
 pub fn man_vs_ia() {

@@ -9,19 +9,19 @@ use super::*;
 // ============================================================
 
 fn pawn(chess: &mut Engin, white: bool, square: &str) {
-    chess.set(Piece::new(white, Type::Pawn), &Pos::at(square));
+    chess._set(Piece::new(white, Type::Pawn), &Pos::at(square));
 }
 
 fn knight(chess: &mut Engin, white: bool, square: &str) {
-    chess.set(Piece::new(white, Type::Knight), &Pos::at(square));
+    chess._set(Piece::new(white, Type::Knight), &Pos::at(square));
 }
 
 // Pour tester moves(), il faut que la position du roi du camp testé soit valide.
 // Rois éloignés des pions testés pour ne pas restreindre les coups attendus.
 fn empty_with_kings() -> Engin {
-    let mut chess = Engin::empty(true);
-    chess.set(Piece::new(true, Type::King), &Pos::at("h1"));
-    chess.set(Piece::new(false, Type::King), &Pos::at("a8"));
+    let mut chess = Engin::_empty(true);
+    chess._set(Piece::new(true, Type::King), &Pos::at("h1"));
+    chess._set(Piece::new(false, Type::King), &Pos::at("a8"));
     // On synchronise explicitement les positions suivies par check().
     chess.white.king = Pos::at("h1");
     chess.black.king = Pos::at("a8");

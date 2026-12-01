@@ -4,15 +4,15 @@ use super::*;
 // Pas de vérification des échecs, du roque ou de la sécurité du roi.
 
 fn piece(chess: &mut Engin, white: bool, kind: Type, square: &str) {
-    chess.set(Piece::new(white, kind), &Pos::at(square));
+    chess._set(Piece::new(white, kind), &Pos::at(square));
 }
 
 // Propriété centrale : sur une même position, les destinations de la dame
 // sont exactement celles de la tour réunies à celles du fou.
 fn assert_queen_is_rook_plus_bishop(from: &str, white: bool, obstacles: &[(&str, bool)]) {
-    let mut queen_board = Engin::empty(true);
-    let mut rook_board = Engin::empty(true);
-    let mut bishop_board = Engin::empty(true);
+    let mut queen_board = Engin::_empty(true);
+    let mut rook_board = Engin::_empty(true);
+    let mut bishop_board = Engin::_empty(true);
 
     for &(square, color) in obstacles {
         piece(&mut queen_board, color, Type::Pawn, square);
@@ -54,7 +54,7 @@ fn queen_initially_blocked() {
 
 #[test]
 fn queen_center_empty_board() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     piece(&mut chess, true, Type::Queen, "d4");
 
     assert_moves(
@@ -91,7 +91,7 @@ fn queen_edge_d8() {
 
 #[test]
 fn queen_surrounded_by_allies() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     piece(&mut chess, true, Type::Queen, "d4");
 
     for square in ["c3", "c4", "c5", "d3", "d5", "e3", "e4", "e5"] {
@@ -103,7 +103,7 @@ fn queen_surrounded_by_allies() {
 
 #[test]
 fn queen_surrounded_by_enemies() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     piece(&mut chess, true, Type::Queen, "d4");
 
     for square in ["c3", "c4", "c5", "d3", "d5", "e3", "e4", "e5"] {
@@ -155,7 +155,7 @@ fn queen_mixed_obstacles_black() {
 
 #[test]
 fn queen_cannot_jump_over_pieces() {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
 
     piece(&mut chess, true, Type::Queen, "d4");
     piece(&mut chess, false, Type::Pawn, "d5");

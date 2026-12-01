@@ -11,7 +11,7 @@ use crate::{
 };
 
 pub fn evalutate(time_loop: u64) {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     let mut ia = Robot::level(4); // level of evaluate function
     kiwipete(&mut chess);
     println!("try: {}", time_loop);
@@ -38,7 +38,7 @@ pub fn evalutate(time_loop: u64) {
 }
 
 pub fn search(depth: u8, time_loop: u64, not_minmax: bool) {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     let mut ia = Robot::level(4); // level of evaluate function
     kiwipete(&mut chess);
 
@@ -82,52 +82,52 @@ pub fn mean_time<F: FnMut() -> u64>(time_loop: u64, mut f: F) -> (Duration, u64)
 
 pub fn kiwipete(chess: &mut Engin) {
     // Rangée 8
-    chess.set(Piece::new(false, Type::Rook), &Pos::at("a8"));
-    chess.set(Piece::new(false, Type::King), &Pos::at("e8"));
-    chess.set(Piece::new(false, Type::Rook), &Pos::at("h8"));
+    chess._set(Piece::new(false, Type::Rook), &Pos::at("a8"));
+    chess._set(Piece::new(false, Type::King), &Pos::at("e8"));
+    chess._set(Piece::new(false, Type::Rook), &Pos::at("h8"));
 
     // Rangée 7
-    chess.set(Piece::new(false, Type::Pawn), &Pos::at("a7"));
-    chess.set(Piece::new(false, Type::Pawn), &Pos::at("c7"));
-    chess.set(Piece::new(false, Type::Pawn), &Pos::at("d7"));
-    chess.set(Piece::new(false, Type::Queen), &Pos::at("e7"));
-    chess.set(Piece::new(false, Type::Pawn), &Pos::at("f7"));
-    chess.set(Piece::new(false, Type::Bishop), &Pos::at("g7"));
+    chess._set(Piece::new(false, Type::Pawn), &Pos::at("a7"));
+    chess._set(Piece::new(false, Type::Pawn), &Pos::at("c7"));
+    chess._set(Piece::new(false, Type::Pawn), &Pos::at("d7"));
+    chess._set(Piece::new(false, Type::Queen), &Pos::at("e7"));
+    chess._set(Piece::new(false, Type::Pawn), &Pos::at("f7"));
+    chess._set(Piece::new(false, Type::Bishop), &Pos::at("g7"));
 
     // Rangée 6
-    chess.set(Piece::new(false, Type::Bishop), &Pos::at("a6"));
-    chess.set(Piece::new(false, Type::Knight), &Pos::at("b6"));
-    chess.set(Piece::new(false, Type::Pawn), &Pos::at("e6"));
-    chess.set(Piece::new(false, Type::Knight), &Pos::at("f6"));
-    chess.set(Piece::new(false, Type::Pawn), &Pos::at("g6"));
+    chess._set(Piece::new(false, Type::Bishop), &Pos::at("a6"));
+    chess._set(Piece::new(false, Type::Knight), &Pos::at("b6"));
+    chess._set(Piece::new(false, Type::Pawn), &Pos::at("e6"));
+    chess._set(Piece::new(false, Type::Knight), &Pos::at("f6"));
+    chess._set(Piece::new(false, Type::Pawn), &Pos::at("g6"));
 
     // Rangée 5
-    chess.set(Piece::new(true, Type::Pawn), &Pos::at("d5"));
-    chess.set(Piece::new(true, Type::Knight), &Pos::at("e5"));
+    chess._set(Piece::new(true, Type::Pawn), &Pos::at("d5"));
+    chess._set(Piece::new(true, Type::Knight), &Pos::at("e5"));
 
     // Rangée 4
-    chess.set(Piece::new(false, Type::Pawn), &Pos::at("b4"));
-    chess.set(Piece::new(true, Type::Pawn), &Pos::at("e4"));
+    chess._set(Piece::new(false, Type::Pawn), &Pos::at("b4"));
+    chess._set(Piece::new(true, Type::Pawn), &Pos::at("e4"));
 
     // Rangée 3
-    chess.set(Piece::new(true, Type::Knight), &Pos::at("c3"));
-    chess.set(Piece::new(true, Type::Queen), &Pos::at("f3"));
-    chess.set(Piece::new(false, Type::Pawn), &Pos::at("h3"));
+    chess._set(Piece::new(true, Type::Knight), &Pos::at("c3"));
+    chess._set(Piece::new(true, Type::Queen), &Pos::at("f3"));
+    chess._set(Piece::new(false, Type::Pawn), &Pos::at("h3"));
 
     // Rangée 2
-    chess.set(Piece::new(true, Type::Pawn), &Pos::at("a2"));
-    chess.set(Piece::new(true, Type::Pawn), &Pos::at("b2"));
-    chess.set(Piece::new(true, Type::Pawn), &Pos::at("c2"));
-    chess.set(Piece::new(true, Type::Bishop), &Pos::at("d2"));
-    chess.set(Piece::new(true, Type::Bishop), &Pos::at("e2"));
-    chess.set(Piece::new(true, Type::Pawn), &Pos::at("f2"));
-    chess.set(Piece::new(true, Type::Pawn), &Pos::at("g2"));
-    chess.set(Piece::new(true, Type::Pawn), &Pos::at("h2"));
+    chess._set(Piece::new(true, Type::Pawn), &Pos::at("a2"));
+    chess._set(Piece::new(true, Type::Pawn), &Pos::at("b2"));
+    chess._set(Piece::new(true, Type::Pawn), &Pos::at("c2"));
+    chess._set(Piece::new(true, Type::Bishop), &Pos::at("d2"));
+    chess._set(Piece::new(true, Type::Bishop), &Pos::at("e2"));
+    chess._set(Piece::new(true, Type::Pawn), &Pos::at("f2"));
+    chess._set(Piece::new(true, Type::Pawn), &Pos::at("g2"));
+    chess._set(Piece::new(true, Type::Pawn), &Pos::at("h2"));
 
     // Rangée 1
-    chess.set(Piece::new(true, Type::Rook), &Pos::at("a1"));
-    chess.set(Piece::new(true, Type::King), &Pos::at("e1"));
-    chess.set(Piece::new(true, Type::Rook), &Pos::at("h1"));
+    chess._set(Piece::new(true, Type::Rook), &Pos::at("a1"));
+    chess._set(Piece::new(true, Type::King), &Pos::at("e1"));
+    chess._set(Piece::new(true, Type::Rook), &Pos::at("h1"));
 
     chess.white.king = Pos::at("e1");
     chess.black.king = Pos::at("e8");

@@ -6,10 +6,10 @@ use crate::{robot::Robot};
 // ============================================================
 
 fn empty_with_kings() -> Engin {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
 
-    chess.set(Piece::new(true, Type::King), &Pos::at("h1"));
-    chess.set(Piece::new(false, Type::King), &Pos::at("a8"));
+    chess._set(Piece::new(true, Type::King), &Pos::at("h1"));
+    chess._set(Piece::new(false, Type::King), &Pos::at("a8"));
 
     chess.white.king = Pos::at("h1");
     chess.black.king = Pos::at("a8");
@@ -18,7 +18,7 @@ fn empty_with_kings() -> Engin {
 }
 
 fn pawn(chess: &mut Engin, white: bool, pos: &str) {
-    chess.set(Piece::new(white, Type::Pawn), &Pos::at(pos));
+    chess._set(Piece::new(white, Type::Pawn), &Pos::at(pos));
 }
 
 // À ADAPTER : remplacer par l'appel à ton evaluate_v2().
@@ -36,7 +36,7 @@ fn more_material_is_better() {
     let base = empty_with_kings();
     let mut advantage = base.clone();
 
-    advantage.set(
+    advantage._set(
         Piece::new(true, Type::Knight),
         &Pos::at("e4"),
     );
@@ -119,7 +119,7 @@ fn advanced_passed_pawn_is_better() {
 fn material_advantage_depends_on_camp() {
     let mut chess = empty_with_kings();
 
-    chess.set(
+    chess._set(
         Piece::new(true, Type::Queen),
         &Pos::at("e4"),
     );

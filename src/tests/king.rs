@@ -8,7 +8,7 @@ use super::*;
 
 fn king(chess: &mut Engin, white: bool, square: &str) {
     let pos = Pos::at(square);
-    chess.set(Piece::new(white, Type::King), &pos);
+    chess._set(Piece::new(white, Type::King), &pos);
     if white {
         chess.white.king = pos;
     } else {
@@ -17,27 +17,27 @@ fn king(chess: &mut Engin, white: bool, square: &str) {
 }
 
 fn rook(chess: &mut Engin, white: bool, square: &str) {
-    chess.set(Piece::new(white, Type::Rook), &Pos::at(square));
+    chess._set(Piece::new(white, Type::Rook), &Pos::at(square));
 }
 
 fn bishop(chess: &mut Engin, white: bool, square: &str) {
-    chess.set(Piece::new(white, Type::Bishop), &Pos::at(square));
+    chess._set(Piece::new(white, Type::Bishop), &Pos::at(square));
 }
 
 fn knight(chess: &mut Engin, white: bool, square: &str) {
-    chess.set(Piece::new(white, Type::Knight), &Pos::at(square));
+    chess._set(Piece::new(white, Type::Knight), &Pos::at(square));
 }
 
 fn pawn(chess: &mut Engin, white: bool, square: &str) {
-    chess.set(Piece::new(white, Type::Pawn), &Pos::at(square));
+    chess._set(Piece::new(white, Type::Pawn), &Pos::at(square));
 }
 
 fn queen(chess: &mut Engin, white: bool, square: &str) {
-    chess.set(Piece::new(white, Type::Queen), &Pos::at(square));
+    chess._set(Piece::new(white, Type::Queen), &Pos::at(square));
 }
 
 fn empty_with_kings(white: &str, black: &str) -> Engin {
-    let mut chess = Engin::empty(true);
+    let mut chess = Engin::_empty(true);
     // Désactive les roques pour ne tester que les mouvements ordinaires.
     chess.castle_rule = [false; 4];
     king(&mut chess, true, white);
