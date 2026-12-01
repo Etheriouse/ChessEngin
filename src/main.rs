@@ -28,10 +28,7 @@ use std::{
 };
 
 use crate::{
-    chess::Pos,
-    engin::{Engin, Move},
-    interface::{RobotSetting, Window},
-    robot::Robot,
+    chess::Pos, engin::{Engin, Move}, interface::{RobotSetting, Settings, Window}, robot::Robot,
 };
 
 mod benchmark;
@@ -51,13 +48,14 @@ fn main() {
         .build_global()
         .unwrap();
 
-    let settings = RobotSetting::new(6, robot::TypeSearch::Orderring);
+    let r_settings = RobotSetting::new(3, robot::TypeSearch::Orderring);
+    let settings = Settings::new(true);
 
     let mut chess = Engin::classic(true);
     let mut ia = Robot::level(5);
     println!("{}", ia.evaluate_v4(&mut chess, true));
     println!("{}", ia.evaluate_v4(&mut chess, false));
-    let mut window = Window::new(&mut chess, 1600, 900, false, true, settings, 10);
+    let mut window = Window::new(&mut chess, 1600, 900, false, true, r_settings, settings, 10);
 
     window.set_fps(60);
     window.load_textures();

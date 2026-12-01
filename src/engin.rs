@@ -508,6 +508,8 @@ impl Engin {
             halfmove: self.halfmove,
         };
 
+        self.halfmove+=1;
+
         let head = match mv.prom {
             Some(kind) if moved.kind == Type::Pawn => Piece {
                 color: moved.color,
@@ -635,7 +637,7 @@ impl Engin {
      */
     pub fn mv(&mut self, mv: &Move, camp: bool, notation: bool) {
         let p = self.board[mv.from.index()].expect("nothing here");
-        let mut nmv: String = String::new() + p.icon();
+        let mut nmv: String = String::new() + p.san();
         nmv += &self.san_ambiguity(mv, camp);
         let ctx = self.do_mv(mv);
         if ctx.eat.is_some() {

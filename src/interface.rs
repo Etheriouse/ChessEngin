@@ -1,6 +1,6 @@
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
-use std::{println, vec};
+use std::{format, println, vec};
 
 use sola_raylib::consts::TextureFilter;
 use sola_raylib::core::texture::RaylibTexture2D;
@@ -15,7 +15,7 @@ use sola_raylib::{
 };
 
 use crate::interface::ResultGame::{BlackMat, Stalemate, WhiteMat};
-use crate::robot::TypeSearch;
+use crate::robot::{GamePhase, TypeSearch};
 use crate::{
     chess::{Pos, SIZE, Type},
     engin::{Engin, Move},
@@ -70,6 +70,16 @@ impl RobotSetting {
     }
 }
 
+pub struct Settings {
+    f3: bool,
+}
+
+impl Settings {
+    pub fn new(f3: bool) -> Self {
+        Self { f3 }
+    }
+}
+
 pub struct Window<'a> {
     chess: &'a mut Engin,
     width: i32,
@@ -91,7 +101,8 @@ pub struct Window<'a> {
     promotion: Option<Type>,
     to_prom: Option<Pos>,
     last_mv: Option<Move>,
-    settings: RobotSetting,
+    r_settings: RobotSetting,
+    settings: Settings,
 
     time_white: Duration,
     time_black: Duration,
@@ -112,7 +123,8 @@ impl<'a> Window<'a> {
         height: i32,
         ia_play: bool,
         ia_vs_ia: bool,
-        settings: RobotSetting,
+        r_settings: RobotSetting,
+        settings: Settings,
         min: u64,
     ) -> Self {
         let (rl, thrd) = sola_raylib::init()
@@ -145,6 +157,7 @@ impl<'a> Window<'a> {
             ia_play,
             last_mv: None,
             ia_vs_ia,
+            r_settings,
             settings,
             handle_robot: None,
             min,
@@ -203,6 +216,19 @@ impl<'a> Window<'a> {
     }
 
     pub fn handler(&mut self, robot: &mut Robot, delta: f32) {
+        if self.rl.is_window_resized() {
+            self.width = self.rl.get_render_width();
+            self.height = self.rl.get_render_height();
+            self.sprite_size = (((if self.width > self.height {
+                self.height
+            } else {
+                self.width
+            }) / 8) as f32
+                * 0.90) as i32;
+            self.xstart_chess = (self.width - self.sprite_size * 8) / 4;
+            self.ystart_chess = (self.height - (self.sprite_size * 8)) / 4;
+        }
+
         if self.result_game.is_some() {
             if self.rl.is_key_pressed(sola_raylib::ffi::KeyboardKey::KEY_R) {
                 self.restart();
@@ -214,10 +240,10 @@ impl<'a> Window<'a> {
             if !self.chess.stalemate(self.who_play) && !self.chess.checkmate(self.who_play) {
                 if self.handle_robot.is_none() {
                     self.handle_robot = Some(robot.search(
-                        self.settings.depth,
+                        self.r_settings.depth,
                         &mut self.chess,
                         self.who_play,
-                        self.settings.algorithm,
+                        self.r_settings.algorithm,
                     ));
                 } else {
                     if self.handle_robot.as_ref().is_some_and(|h| h.is_finished()) {
@@ -243,10 +269,10 @@ impl<'a> Window<'a> {
             if !self.chess.stalemate(self.who_play) && !self.chess.checkmate(self.who_play) {
                 if self.handle_robot.is_none() {
                     self.handle_robot = Some(robot.search(
-                        self.settings.depth,
+                        self.r_settings.depth,
                         &mut self.chess,
                         self.who_play,
-                        self.settings.algorithm,
+                        self.r_settings.algorithm,
                     ));
                 } else {
                     if self.handle_robot.as_ref().is_some_and(|h| h.is_finished()) {
@@ -266,19 +292,6 @@ impl<'a> Window<'a> {
                     }
                 }
             }
-        }
-
-        if self.rl.is_window_resized() {
-            self.width = self.rl.get_render_width();
-            self.height = self.rl.get_render_height();
-            self.sprite_size = (((if self.width > self.height {
-                self.height
-            } else {
-                self.width
-            }) / 8) as f32
-                * 0.90) as i32;
-            self.xstart_chess = (self.width - self.sprite_size * 8) / 4;
-            self.ystart_chess = (self.height - (self.sprite_size * 8)) / 4;
         }
 
         if self
@@ -612,22 +625,23 @@ impl<'a> Window<'a> {
             self.xstart_chess + (self.sprite_size * 8 + self.sprite_size / 2),
             self.ystart_chess,
             font_s,
-            TEXT_DISABLE,
+            TEXT_PRIMARY,
         );
 
         buffer.draw_text(
             &format!("{}min {}s", my_time / 60, my_time % 60),
             self.xstart_chess + (self.sprite_size * 8 + self.sprite_size / 2),
-            self.ystart_chess + (adverse_eval_h + my_eval_h + (self.height as f32) * 0.01f32) as i32,
+            self.ystart_chess
+                + (adverse_eval_h + my_eval_h + (self.height as f32) * 0.01f32) as i32,
             font_s,
-            TEXT_DISABLE,
+            TEXT_PRIMARY,
         );
 
         if let Some(res) = &self.result_game {
             let txt = match res {
-                WhiteMat => "Black wins by checkmate!",
-                BlackMat => "White wins by checkmate!",
-                Stalemate => "Draw by stalemate!",
+                WhiteMat => "Black wins",
+                BlackMat => "White wins",
+                Stalemate => "Draw",
             };
 
             buffer.draw_text(
@@ -637,6 +651,58 @@ impl<'a> Window<'a> {
                 font_s,
                 TEXT_SECONDARY,
             );
+        }
+
+        if self.settings.f3 {
+            let mut knights = 0;
+            let mut bishops = 0;
+            let mut rooks = 0;
+            let mut queens = 0;
+            for i in 0..SIZE {
+                for j in 0..SIZE {
+                    let head = Pos::is(i, j);
+                    if let Some(p) = self.chess.get(&head) {
+                        match p.kind {
+                            Type::Rook => rooks += 1,
+                            Type::Knight => knights += 1,
+                            Type::Bishop => bishops += 1,
+                            Type::Queen => queens += 1,
+                            _ => (),
+                        }
+                    }
+                }
+            }
+
+            let material_phase = Robot::material_phase(knights, bishops, rooks, queens);
+            let gp = GamePhase::new(material_phase, self.chess.halfmove);
+            buffer.draw_text(&format!("op: {}", gp.opening), 0, 0, 20, TEXT_DISABLE);
+            buffer.draw_text(&format!("mg: {}", gp.middlegame), 0, 20, 20, TEXT_DISABLE);
+            buffer.draw_text(&format!("eg: {}", gp.endgame), 0, 40, 20, TEXT_DISABLE);
+            buffer.draw_text(
+                &format!("hm: {}", self.chess.halfmove),
+                0,
+                60,
+                20,
+                TEXT_DISABLE,
+            );
+        }
+
+        let font_ss = (font_s as f32 * 0.50) as i32;
+        let x = (self.width as f32 * 0.82) as i32;
+        let spacing = font_ss * 3;
+        let spacing_ = font_ss * 2;
+
+        for (n, moves) in self.chess.history().chunks(2).enumerate() {
+            let y = self.ystart_chess + n as i32 * font_ss;
+
+            // Coup des Blancs
+            buffer.draw_text(&format!("{}:", n), x, y, font_ss, TEXT_SECONDARY);
+            buffer.draw_text(&moves[0], x + spacing_, y, font_ss, TEXT_SECONDARY);
+
+            // Coup des Noirs, s'il existe
+            if let Some(mv) = moves.get(1) {
+                buffer.draw_text(mv, x + spacing_ + spacing, y, font_ss, TEXT_SECONDARY);
+            }
         }
     }
 
