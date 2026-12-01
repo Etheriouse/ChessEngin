@@ -1,3 +1,5 @@
+use std::thread::{self, JoinHandle};
+
 use crate::{
     chess::{Piece, Pos, SIZE, Type},
     engin::*,
@@ -74,9 +76,20 @@ const KING_TABLE: [[f32; 8]; 8] = [
     [0.20, 0.30, 0.10, 0.00, 0.00, 0.10, 0.30, 0.20],
 ];
 
+#[derive(Clone, Copy)]
 pub struct Robot {
     level: u8,
     pub node_visit: u64,
+}
+
+#[derive(Clone, Copy)]
+pub enum TypeSearch {
+    Minmax,
+    AlphaBeta,
+    Orderring,
+    Quiesearch,
+    ZobristHashing,
+    TranspositionTable,
 }
 
 impl Robot {
@@ -92,6 +105,26 @@ impl Robot {
             level: l,
             node_visit: 0,
         }
+    }
+
+    pub fn search(
+        &mut self,
+        depth: u8,
+        engin: &mut Engin,
+        camp: bool,
+        which: TypeSearch,
+    ) -> JoinHandle<Option<Move>> {
+        let mut search = (*self).clone();
+        let mut engin = (*engin).clone();
+
+        thread::spawn(move || match which {
+            TypeSearch::Minmax => search.minmax(depth, &mut engin, camp),
+            TypeSearch::AlphaBeta => search.alpha_beta(depth, &mut engin, camp),
+            TypeSearch::Orderring => search.orderring(depth, &mut engin, camp),
+            TypeSearch::Quiesearch => search.quiescence(depth, &mut engin, camp),
+            TypeSearch::ZobristHashing => todo!(),
+            TypeSearch::TranspositionTable => todo!(),
+        })
     }
 
     pub fn minmax(&mut self, depth: u8, engin: &mut Engin, camp: bool) -> Option<Move> {
@@ -272,7 +305,7 @@ impl Robot {
         return reach;
     }
 
-    pub fn alpha_beta_order(&mut self, depth: u8, engin: &mut Engin, camp: bool) -> Option<Move> {
+    pub fn orderring(&mut self, depth: u8, engin: &mut Engin, camp: bool) -> Option<Move> {
         let mut best = None;
         let mut reach = -f32::INFINITY;
         let alpha = -f32::INFINITY;
@@ -406,8 +439,203 @@ impl Robot {
         }
         value
     }
+    pub fn quiescence(&mut self, depth: u8, engin: &mut Engin, camp: bool) -> Option<Move> {
+        let mut best = None;
+        let mut reach = -f32::INFINITY;
+        let alpha = -f32::INFINITY;
+        let beta = f32::INFINITY;
+        for i in 0..SIZE {
+            for j in 0..SIZE {
+                let from = Pos::is(i, j);
+                match engin.get(&from) {
+                    Some(piece) => {
+                        if !(piece.color ^ camp) {
+                            let mut mvs = engin.moves(&from);
+                            self.ordering_moves(&mut mvs, engin);
+                            for to_mv in mvs {
+                                let ctx = engin.do_mv(&to_mv);
+                                let tmp = self.alpha_beta_order_(
+                                    depth - 1,
+                                    engin,
+                                    !camp,
+                                    camp,
+                                    alpha,
+                                    beta,
+                                );
+                                if best.is_none() || tmp > reach {
+                                    best = Some(to_mv);
+                                    reach = reach.max(tmp);
+                                }
+                                engin.undo_mv(&to_mv, ctx);
+                            }
+                        }
+                    }
+                    None => continue,
+                }
+            }
+        }
+        return best;
+    }
 
-    fn evaluate(&self, engin: &Engin, camp: bool) -> f32 {
+    // not finish todo
+    fn alpha_beta_order_quiesearch_(
+        &mut self,
+        depth: u8,
+        engin: &mut Engin,
+        cp: bool,
+        camp: bool,
+        mut alpha: f32,
+        mut beta: f32,
+    ) -> f32 {
+        self.node_visit += 1;
+        let mut reach = if cp == camp {
+            -f32::INFINITY
+        } else {
+            f32::INFINITY
+        };
+
+        if engin.checkmate(cp) {
+            return reach;
+        }
+        if engin.stalemate(cp) {
+            return -5.0f32;
+        }
+
+        if depth == 0 {
+            return self.quiesearch(engin, !cp, camp, alpha, beta);
+        }
+
+        let mut mvs = Vec::new();
+        for i in 0..SIZE {
+            for j in 0..SIZE {
+                let from = Pos::is(i, j);
+                if let Some(piece) = engin.get(&from) {
+                    if !(piece.color ^ cp) {
+                        mvs.extend(engin.moves(&from));
+                    }
+                }
+            }
+        }
+
+        // sort all the move insted of each vector of piece
+        self.ordering_moves(&mut mvs, engin);
+
+        for to_mv in mvs {
+            let ctx = engin.do_mv(&to_mv);
+
+            let value = self.alpha_beta_order_(depth - 1, engin, !cp, camp, alpha, beta);
+
+            if cp != camp {
+                // min node
+                beta = beta.min(value);
+                if alpha >= beta {
+                    engin.undo_mv(&to_mv, ctx);
+                    return beta;
+                }
+            } else {
+                // max node
+                alpha = alpha.max(value);
+                if alpha >= beta {
+                    engin.undo_mv(&to_mv, ctx);
+                    return alpha;
+                }
+            }
+
+            reach = if cp == camp {
+                reach.max(value)
+            } else {
+                reach.min(value)
+            };
+
+            engin.undo_mv(&to_mv, ctx);
+        }
+        return reach;
+    }
+
+    fn quiesearch(
+        &mut self,
+        engin: &mut Engin,
+        cp: bool,
+        camp: bool,
+        mut alpha: f32,
+        mut beta: f32,
+    ) -> f32 {
+        self.node_visit += 1;
+        let mut reach = if cp == camp {
+            -f32::INFINITY
+        } else {
+            f32::INFINITY
+        };
+
+        if engin.checkmate(cp) {
+            return reach;
+        }
+        if engin.stalemate(cp) {
+            return -5.0f32;
+        }
+
+        let check = engin.check(cp);
+
+        if !check {
+            reach = self.evaluate(engin, camp);
+
+            if cp == camp {
+                alpha = alpha.max(reach);
+            } else {
+                beta = beta.min(reach);
+            }
+
+            if alpha >= beta {
+                return reach;
+            }
+        }
+
+        let mut mvs = Vec::new();
+        for i in 0..SIZE {
+            for j in 0..SIZE {
+                let from = Pos::is(i, j);
+                if let Some(piece) = engin.get(&from) {
+                    if !(piece.color ^ cp) {
+                        mvs.extend(engin.moves(&from));
+                    }
+                }
+            }
+        }
+        for mv in mvs {
+            let ctx = engin.do_mv(&mv);
+            if check || ctx.eat.is_some() || mv.prom.is_some() {
+                // call quieasch
+                let value = self.quiesearch(engin, !cp, camp, alpha, beta);
+                //let value = self.alpha_beta_order_(depth - 1, engin, !cp, camp, alpha, beta);
+                if cp != camp {
+                    // min node
+                    beta = beta.min(value);
+                    if alpha >= beta {
+                        engin.undo_mv(&mv, ctx);
+                        return beta;
+                    }
+                } else {
+                    // max node
+                    alpha = alpha.max(value);
+                    if alpha >= beta {
+                        engin.undo_mv(&mv, ctx);
+                        return alpha;
+                    }
+                }
+
+                reach = if cp == camp {
+                    reach.max(value)
+                } else {
+                    reach.min(value)
+                };
+            }
+            engin.undo_mv(&mv, ctx);
+        }
+
+        reach
+    }
+
+    pub fn evaluate(&self, engin: &Engin, camp: bool) -> f32 {
         return match self.level {
             1 => self.evaluate_v1(engin, camp),
             2 => self.evaluate_v2(engin, camp),

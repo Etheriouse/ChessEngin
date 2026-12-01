@@ -291,7 +291,7 @@ impl Engin {
 }
 
 pub struct UndoCtx {
-    eat: Option<(Pos, Piece)>,
+    pub eat: Option<(Pos, Piece)>,
     pass: Option<Pos>,
     castle: [bool; 4], // little white -> big black
     white_king: Pos,

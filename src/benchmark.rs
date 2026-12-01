@@ -46,7 +46,7 @@ pub fn search(depth: u8, time_loop: u64, not_minmax: bool) {
 
     let (d, nodes) = mean_time(time_loop, || {
         ia.node_visit = 0;
-        ia.alpha_beta_order(depth, &mut chess, true);
+        ia.orderring(depth, &mut chess, true);
         return ia.node_visit;
     });
     println!("mean alpha_beta_order {:?} mean visited nodes {}", d, nodes);

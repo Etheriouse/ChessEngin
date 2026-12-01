@@ -1,3 +1,5 @@
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 use std::{println, vec};
 
 use sola_raylib::consts::TextureFilter;
@@ -12,6 +14,7 @@ use sola_raylib::{
     texture::Texture2D,
 };
 
+use crate::robot::TypeSearch;
 use crate::{
     chess::{Pos, SIZE, Type},
     engin::{Engin, Move},
@@ -51,11 +54,12 @@ const POSSIBLE_PROMOTION: [Type; 4] = [Type::Queen, Type::Rook, Type::Bishop, Ty
 
 pub struct RobotSetting {
     depth: u8,
+    algorithm: TypeSearch,
 }
 
 impl RobotSetting {
-    pub fn new(depth: u8) -> Self {
-        Self { depth }
+    pub fn new(depth: u8, algorithm: TypeSearch) -> Self {
+        Self { depth, algorithm }
     }
 }
 
@@ -81,6 +85,15 @@ pub struct Window<'a> {
     to_prom: Option<Pos>,
     last_mv: Option<Move>,
     settings: RobotSetting,
+
+    time_white: Duration,
+    time_black: Duration,
+    p_start: Instant,
+
+    dyna_evaluation: f32,
+    showed_eval: f32,
+
+    handle_robot: Option<JoinHandle<Option<Move>>>,
 }
 
 impl<'a> Window<'a> {
@@ -91,6 +104,7 @@ impl<'a> Window<'a> {
         ia_play: bool,
         ia_vs_ia: bool,
         settings: RobotSetting,
+        min: u64,
     ) -> Self {
         let (rl, thrd) = sola_raylib::init()
             .size(width, height)
@@ -123,6 +137,12 @@ impl<'a> Window<'a> {
             last_mv: None,
             ia_vs_ia,
             settings,
+            handle_robot: None,
+            time_black: Duration::new(60 * min, 0),
+            time_white: Duration::new(60 * min, 0),
+            p_start: Instant::now(),
+            dyna_evaluation: 0.0f32,
+            showed_eval: 0.0f32,
         }
     }
 
@@ -171,28 +191,78 @@ impl<'a> Window<'a> {
         }
     }
 
-    pub fn handler(&mut self, robot: &mut Robot) {
+    pub fn handler(&mut self, robot: &mut Robot, delta: f32) {
         if self.who_play == !self.chess.played && self.ia_play && !self.ia_vs_ia {
             if !self.chess.stalemate(self.who_play) && !self.chess.checkmate(self.who_play) {
-                let optmv =
-                    robot.alpha_beta_order(self.settings.depth, &mut self.chess, self.who_play);
-                if let Some(mv) = optmv {
-                    self.chess.mv(&mv, self.who_play, true);
-                    self.last_mv = Some(mv);
+                if self.handle_robot.is_none() {
+                    self.p_start = Instant::now();
+                    self.handle_robot = Some(robot.search(
+                        self.settings.depth,
+                        &mut self.chess,
+                        self.who_play,
+                        self.settings.algorithm,
+                    ));
+                } else {
+                    if self.handle_robot.as_ref().is_some_and(|h| h.is_finished()) {
+                        if let Some(handle) = self.handle_robot.take() {
+                            match handle.join() {
+                                Ok(Some(mv)) => {
+                                    if self.who_play {
+                                        self.time_white =
+                                            self.time_white.saturating_sub(self.p_start.elapsed());
+                                    } else {
+                                        self.time_black =
+                                            self.time_black.saturating_sub(self.p_start.elapsed());
+                                    }
+                                    self.chess.mv(&mv, self.who_play, true);
+                                    self.last_mv = Some(mv);
+                                    self.who_play = !self.who_play;
+                                }
+                                Ok(None) => (),
+                                Err(_) => {
+                                    std::eprintln!("Error in thread thinking during the thread")
+                                }
+                            }
+                        }
+                    }
                 }
-                self.who_play = !self.who_play;
             }
         }
 
         if self.ia_vs_ia {
             if !self.chess.stalemate(self.who_play) && !self.chess.checkmate(self.who_play) {
-                let optmv =
-                    robot.alpha_beta_order(self.settings.depth, &mut self.chess, self.who_play);
-                if let Some(mv) = optmv {
-                    self.chess.mv(&mv, self.who_play, true);
-                    self.last_mv = Some(mv);
+                if self.handle_robot.is_none() {
+                    self.p_start = Instant::now();
+                    self.handle_robot = Some(robot.search(
+                        self.settings.depth,
+                        &mut self.chess,
+                        self.who_play,
+                        self.settings.algorithm,
+                    ));
+                } else {
+                    if self.handle_robot.as_ref().is_some_and(|h| h.is_finished()) {
+                        if let Some(handle) = self.handle_robot.take() {
+                            match handle.join() {
+                                Ok(Some(mv)) => {
+                                    if self.who_play {
+                                        self.time_white =
+                                            self.time_white.saturating_sub(self.p_start.elapsed());
+                                    } else {
+                                        self.time_black =
+                                            self.time_black.saturating_sub(self.p_start.elapsed());
+                                    }
+                                    self.chess.mv(&mv, self.who_play, true);
+                                    self.last_mv = Some(mv);
+                                    self.who_play = !self.who_play;
+                                }
+                                Ok(None) => (),
+                                Err(_) => {
+                                    std::eprintln!("Error in thread thinking during the thread")
+                                }
+                            }
+                        }
+                    }
                 }
-                self.who_play = !self.who_play;
             }
         }
 
@@ -286,9 +356,30 @@ impl<'a> Window<'a> {
                 }
             }
         }
+
+        self.dyna_evaluation = Self::round(
+            robot.evaluate(self.chess, self.chess.played)
+                + robot.evaluate(self.chess, !self.chess.played) * -1.0f32,
+            2,
+        );
+        if self.showed_eval != self.dyna_evaluation {
+            let speed: f32 = 8.0;
+            let alpha = 1.0 - (-speed * delta).exp();
+
+            self.showed_eval += (self.dyna_evaluation - self.showed_eval) * alpha;
+
+            if (self.dyna_evaluation - self.showed_eval).abs() < 0.001 {
+                self.showed_eval = self.dyna_evaluation;
+            }
+            self.showed_eval = Self::round(self.showed_eval, 2);
+        }
+    }
+    pub fn round(value: f32, decimals: u32) -> f32 {
+        let factor = 10.0_f32.powi(decimals as i32);
+        (value * factor).round() / factor
     }
 
-    pub fn render(&mut self) {
+    pub fn render(&mut self, delta: f32) {
         let mut buffer = self.rl.begin_drawing(&self.thrd);
         buffer.clear_background(BACKGROUND);
 
@@ -426,6 +517,57 @@ impl<'a> Window<'a> {
                 j += 1.1f32;
             }
         }
+
+        // calcule height from self.dyna_evaluate
+        let inf = 0.0f32;
+        let sup = 1.0f32;
+        let total_height = self.sprite_size * 8;
+        let normalize_evaluate = Self::normalize(self.showed_eval, inf, sup, 5.0f32);
+        let adverse_eval_h = (sup - normalize_evaluate) * total_height as f32;
+        let my_eval_h = normalize_evaluate * total_height as f32;
+        let (adverse_color, my_color) = if self.chess.played {
+            (BLACK_PIECE, WHITE_PIECE)
+        } else {
+            (WHITE_PIECE, BLACK_PIECE)
+        };
+
+        buffer.draw_rectangle(
+            self.xstart_chess - (self.sprite_size + self.sprite_size / 3),
+            self.ystart_chess,
+            self.sprite_size / 4,
+            adverse_eval_h as i32,
+            adverse_color,
+        );
+        buffer.draw_rectangle(
+            self.xstart_chess - (self.sprite_size + self.sprite_size / 3),
+            self.ystart_chess + adverse_eval_h as i32,
+            self.sprite_size / 4,
+            my_eval_h as i32,
+            my_color,
+        );
+
+        let font_s = (self.sprite_size as f32 * 0.5f32) as i32;
+        let txt = &self.showed_eval.to_string();
+        let text_width = buffer.measure_text(&txt, font_s);
+        let x = ((self.sprite_size / 8) + self.xstart_chess
+            - (self.sprite_size + self.sprite_size / 3))
+            - text_width / 2;
+        buffer.draw_text(
+            txt,
+            x,
+            self.ystart_chess + (adverse_eval_h + my_eval_h + (self.width as f32) * 0.01f32) as i32,
+            (self.sprite_size as f32 * 0.5f32) as i32,
+            TEXT_PRIMARY,
+        );
+    }
+
+    pub fn normalize(value: f32, inf: f32, sup: f32, scale: f32) -> f32 {
+        assert!(sup > inf);
+        assert!(scale > 0.0);
+
+        let normalized = (value / scale).atan() / std::f32::consts::PI + 0.5;
+
+        inf + normalized * (sup - inf)
     }
 
     fn what_color_is_the_cell(

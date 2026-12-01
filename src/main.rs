@@ -1,3 +1,27 @@
+/**
+ * 
+ * TODO list upgrade
+Quiescence Search
+
+Zobrist Hashing
+Transposition Table
+Iterative Deepening
+Killer Move + History Heuristic
+Principal Variation Search
+Null Move Pruning
+Late Move Reduction
+Aspiration Windows
+
+TODO list interface
+- thread for search * (same)
+- timer
+- dynamic bar evaluation side
+
+TODO list evaluation
+- impl uci protocol
+- separate thread for search *
+*/
+
 use std::{
     io::Write,
     println,
@@ -8,7 +32,7 @@ use crate::{
     chess::Pos, engin::{Engin, Move}, interface::{RobotSetting, Window}, robot::Robot,
 };
 
-// mod benchmark;
+mod benchmark;
 mod chess;
 mod engin;
 mod interface;
@@ -16,24 +40,32 @@ mod robot;
 
 fn main() {
 
-    let settings = RobotSetting::new(4);
+    let settings = RobotSetting::new(6, robot::TypeSearch::Orderring);
 
     let mut chess = Engin::classic(true);
     let mut ia = Robot::level(4);
-    let mut window = Window::new(&mut chess, 1600, 900, true, true, settings);
+    println!("{}", ia.evaluate_v4(&mut chess, true));
+    println!("{}", ia.evaluate_v4(&mut chess, false));
+    let mut window = Window::new(&mut chess, 1600, 900, false, true, settings, 10);
+
 
     window.set_fps(60);
     window.load_textures();
 
+    let mut delta: f32;
+    let mut last= Instant::now();
 
     loop {
+
+        delta = (last.elapsed().as_micros() as f64 / (1_000_000 as f64)) as f32;
+        last = Instant::now();
 
         if window.should_close() {
             break;
         } 
 
-        window.handler(&mut ia);
-        window.render();
+        window.handler(&mut ia, delta);
+        window.render(delta);
     }
 
 }
