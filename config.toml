@@ -1,0 +1,24 @@
+[window]
+width = 1600
+height = 900
+fps = 60
+
+[engin]
+depth = 6
+threads = 20
+# Minmax
+# AlphaBeta
+# Orderring
+# Quiesearch
+# ZobristHashing
+# TranspositionTable
+search = "Orderring"
+
+[game]
+# true = white, false = black
+played = true
+f3 = false
+ia_play = false
+ia_self = true
+ia_level = 1
+min = 25

@@ -22,13 +22,11 @@ TODO list evaluation
 - separate thread for search *
 */
 use std::{
-    io::Write,
-    println,
-    time::{Duration, Instant},
+    fs, io::Write, println, time::{Duration, Instant},
 };
 
 use crate::{
-    chess::Pos, engin::{Engin, Move}, interface::{RobotSetting, Settings, Window}, robot::Robot,
+    chess::Pos, config::Config, engin::{Engin, Move}, interface::{RobotSetting, Settings, Window}, robot::Robot,
 };
 
 mod benchmark;
@@ -36,11 +34,19 @@ mod chess;
 mod engin;
 mod interface;
 mod robot;
+mod config;
 
 fn main() {
-    let cores = std::thread::available_parallelism().unwrap().get();
-    println!("Threads disponibles : {}", cores);
 
+
+    let content = fs::read_to_string("config.toml")
+        .expect("Impossible de lire la configuration");
+    let config: Config = toml::from_str(&content)
+        .expect("Configuration invalide");
+
+    let cores = std::thread::available_parallelism().unwrap().get().max(config.engin.threads);
+    
+    println!("Threads disponibles : {}", cores);
     println!("{}", cores.saturating_sub(1).max(1));
 
     rayon::ThreadPoolBuilder::new()
@@ -48,16 +54,14 @@ fn main() {
         .build_global()
         .unwrap();
 
-    let r_settings = RobotSetting::new(3, robot::TypeSearch::Orderring);
-    let settings = Settings::new(true);
+    let r_settings = RobotSetting::new(config.engin.depth, config.engin.search);
+    let settings = Settings::new(config.game.f3);
 
-    let mut chess = Engin::classic(true);
-    let mut ia = Robot::level(5);
-    println!("{}", ia.evaluate_v4(&mut chess, true));
-    println!("{}", ia.evaluate_v4(&mut chess, false));
-    let mut window = Window::new(&mut chess, 1600, 900, false, true, r_settings, settings, 10);
+    let mut chess = Engin::classic(config.game.played);
+    let mut ia = Robot::level(config.game.ia_level);
+    let mut window = Window::new(&mut chess, config.window.width, config.window.height, config.game.ia_play, config.game.ia_self, r_settings, settings, config.game.min);
 
-    window.set_fps(60);
+    window.set_fps(config.window.fps);
     window.load_textures();
 
     let mut delta: f32;

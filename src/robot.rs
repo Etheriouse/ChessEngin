@@ -1,6 +1,7 @@
 use std::thread::{self, JoinHandle};
 
 use rayon::prelude::*;
+use serde::Deserialize;
 
 use crate::{
     chess::{Piece, Pos, SIZE, Type},
@@ -13,7 +14,7 @@ pub struct Robot {
     pub node_visit: u64,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Deserialize, Debug)]
 pub enum TypeSearch {
     Minmax,
     AlphaBeta,
@@ -96,8 +97,13 @@ impl Robot {
         if engin.checkmate(cp) {
             return reach;
         }
-        if engin.stalemate(cp) {
+
+        if engin.draw_possible() {
             return -5.0f32;
+        }
+
+        if engin.stalemate(cp) {
+            return -9.0f32;
         }
 
         if depth == 0 {
@@ -182,8 +188,12 @@ impl Robot {
         if engin.checkmate(cp) {
             return reach;
         }
-        if engin.stalemate(cp) {
+        if engin.draw_possible() {
             return -5.0f32;
+        }
+
+        if engin.stalemate(cp) {
+            return -9.0f32;
         }
 
         if depth == 0 {
@@ -293,8 +303,12 @@ impl Robot {
         if engin.checkmate(cp) {
             return reach;
         }
+        if engin.draw_possible() {
+            return -5.0f32
+        }
+        
         if engin.stalemate(cp) {
-            return -5.0f32;
+            return -9.0f32;
         }
 
         if depth == 0 {
@@ -423,8 +437,12 @@ impl Robot {
         if engin.checkmate(cp) {
             return reach;
         }
+       if engin.draw_possible() {
+            return -5.0f32
+        }
+        
         if engin.stalemate(cp) {
-            return -5.0f32;
+            return -9.0f32;
         }
 
         if depth == 0 {
@@ -843,10 +861,10 @@ impl Robot {
                 let head = Pos::is(i, j);
                 if let Some(p) = engin.get(&head) {
                     let y = if p.color { i } else { 7 - i } as usize;
-                    let sign = if !(p.color ^ camp) {1.0} else {-1.0};
+                    let sign = if !(p.color ^ camp) { 1.0 } else { -1.0 };
                     let flt_b: f32 = match p.kind {
                         Type::Bishop => {
-                            bishops+=1;
+                            bishops += 1;
                             opening_bonus += BISHOP_TABLE_OP[y as usize][j as usize] * sign;
                             middlegame_bonus += BISHOP_TABLE_MG[y as usize][j as usize] * sign;
                             endgame_bonus += BISHOP_TABLE_EG[y as usize][j as usize] * sign;
@@ -854,7 +872,7 @@ impl Robot {
                             engin.mobility(&head).iter().count() as f32 * MOBILITYS_CELL[0]
                         }
                         Type::Knight => {
-                            knights+=1;
+                            knights += 1;
                             opening_bonus += KNIGHT_TABLE_OP[y as usize][j as usize] * sign;
                             middlegame_bonus += KNIGHT_TABLE_MG[y as usize][j as usize] * sign;
                             endgame_bonus += KNIGHT_TABLE_EG[y as usize][j as usize] * sign;
@@ -862,7 +880,7 @@ impl Robot {
                             engin.mobility(&head).iter().count() as f32 * MOBILITYS_CELL[1]
                         }
                         Type::Rook => {
-                            rooks+=1;
+                            rooks += 1;
                             opening_bonus += ROOK_TABLE_OP[y as usize][j as usize] * sign;
                             middlegame_bonus += ROOK_TABLE_MG[y as usize][j as usize] * sign;
                             endgame_bonus += ROOK_TABLE_EG[y as usize][j as usize] * sign;
@@ -870,7 +888,7 @@ impl Robot {
                             engin.mobility(&head).iter().count() as f32 * MOBILITYS_CELL[2]
                         }
                         Type::Queen => {
-                            queens+=1;
+                            queens += 1;
                             opening_bonus += QUEEN_TABLE_OP[y as usize][j as usize] * sign;
                             middlegame_bonus += QUEEN_TABLE_MG[y as usize][j as usize] * sign;
                             endgame_bonus += QUEEN_TABLE_EG[y as usize][j as usize] * sign;
