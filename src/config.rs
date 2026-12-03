@@ -2,21 +2,22 @@ use serde::Deserialize;
 
 use crate::robot::TypeSearch;
 
-#[derive(Deserialize, Debug)]
+#[derive(Deserialize, Debug, Clone)]
 pub struct WindowConfig {
     pub width: i32,
     pub height: i32,
     pub fps: u32,
 }
 
-#[derive(Deserialize, Debug)]
+#[derive(Deserialize, Debug, Clone)]
 pub struct EngineConfig {
     pub depth: u8,
     pub threads: usize,
     pub search: TypeSearch,
+    pub uci_protocol: bool,
 }
 
-#[derive(Deserialize, Debug)]
+#[derive(Deserialize, Debug, Clone)]
 pub struct GameConfig {
     pub played: bool,
     pub f3: bool,
@@ -26,7 +27,7 @@ pub struct GameConfig {
     pub min: u64,
 }
 
-#[derive(Deserialize, Debug)]
+#[derive(Deserialize, Debug, Clone)]
 pub struct Config {
     pub window: WindowConfig,
     pub engin: EngineConfig,

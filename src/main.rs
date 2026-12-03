@@ -1,8 +1,7 @@
+use core::panic;
 /**
  *
  * TODO list upgrade
-Quiescence Search
-
 Zobrist Hashing
 Transposition Table
 Iterative Deepening
@@ -13,13 +12,11 @@ Late Move Reduction
 Aspiration Windows
 
 TODO list interface
-- thread for search * (same)
 - timer
 - dynamic bar evaluation side
 
 TODO list evaluation
 - impl uci protocol
-- separate thread for search *
 */
 use std::{
     fs, io::Write, println, time::{Duration, Instant},
@@ -35,6 +32,7 @@ mod engin;
 mod interface;
 mod robot;
 mod config;
+mod uci;
 
 fn main() {
 
@@ -43,6 +41,15 @@ fn main() {
         .expect("Impossible de lire la configuration");
     let config: Config = toml::from_str(&content)
         .expect("Configuration invalide");
+
+
+    if config.engin.uci_protocol {
+        uci::UniversalChessInterface::run(config.clone());
+    }
+
+    if config.game.ia_play && config.game.ia_self {
+        panic!("In the configuration file config.toml, the parameter for game ia_play and ia_self need to be exclusif");
+    }
 
     let cores = std::thread::available_parallelism().unwrap().get().max(config.engin.threads);
     

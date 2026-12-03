@@ -4,7 +4,7 @@ height = 900
 fps = 60
 
 [engin]
-depth = 6
+depth = 4
 threads = 20
 # Minmax
 # AlphaBeta
@@ -12,13 +12,16 @@ threads = 20
 # Quiesearch
 # ZobristHashing
 # TranspositionTable
-search = "Orderring"
+search = "Quiesearch"
+uci_protocol = true
 
 [game]
 # true = white, false = black
 played = true
-f3 = false
+f3 = true
+# need to be excusif
 ia_play = false
 ia_self = true
-ia_level = 1
+
+ia_level = 5
 min = 25

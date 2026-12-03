@@ -304,9 +304,9 @@ impl Robot {
             return reach;
         }
         if engin.draw_possible() {
-            return -5.0f32
+            return -5.0f32;
         }
-        
+
         if engin.stalemate(cp) {
             return -9.0f32;
         }
@@ -437,10 +437,10 @@ impl Robot {
         if engin.checkmate(cp) {
             return reach;
         }
-       if engin.draw_possible() {
-            return -5.0f32
+        if engin.draw_possible() {
+            return -5.0f32;
         }
-        
+
         if engin.stalemate(cp) {
             return -9.0f32;
         }
@@ -467,7 +467,7 @@ impl Robot {
         for to_mv in mvs {
             let ctx = engin.do_mv(&to_mv);
 
-            let value = self.orderring_(depth - 1, engin, !cp, camp, alpha, beta);
+            let value = self.quiescence_(depth - 1, engin, !cp, camp, alpha, beta);
 
             if cp != camp {
                 // min node
@@ -547,9 +547,15 @@ impl Robot {
         }
 
         for mv in mvs {
-            let ctx = engin.do_mv(&mv);
-            if check || ctx.eat.is_some() || mv.prom.is_some() {
+            let do_capture = engin.get(&mv.to).is_some();
+            // let do_prom = engin.get(&mv.from).is_some_and(|p| p.kind == Type::Pawn)
+            //     && mv.to.i == (if cp { 0 } else { SIZE - 1 });
+            let do_prom = mv.prom.is_some();
+
+            if check || do_capture || do_prom {
                 // call quieasch
+                let ctx = engin.do_mv(&mv);
+
                 let value = self.quiesearch(engin, !cp, camp, alpha, beta);
                 //let value = self.alpha_beta_order_(depth - 1, engin, !cp, camp, alpha, beta);
                 if cp != camp {
@@ -573,8 +579,8 @@ impl Robot {
                 } else {
                     reach.min(value)
                 };
+                engin.undo_mv(&mv, ctx);
             }
-            engin.undo_mv(&mv, ctx);
         }
 
         reach
@@ -916,6 +922,14 @@ impl Robot {
 
         let material_phase = Self::material_phase(knights, bishops, rooks, queens);
         let game = GamePhase::new(material_phase, engin.halfmove);
+
+        if engin.check(!camp) {
+            sum += 0.2;
+        }
+
+        if engin.check(camp) {
+            sum -= 0.2;
+        }
 
         sum + (opening_bonus * game.opening
             + middlegame_bonus * game.middlegame
