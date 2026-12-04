@@ -40,7 +40,7 @@ impl UniversalChessInterface {
         // let r_settings = RobotSetting::new(config.engin.depth, config.engin.search);
 
         let mut uci = UniversalChessInterface::new(
-            Robot::level(config.game.ia_level),
+            Robot::level(config.game.ia_level, config.engin.max_depth_quies),
             Engin::classic(config.game.played),
         );
         uci.run_uci();
@@ -58,7 +58,7 @@ impl UniversalChessInterface {
                 Err(_) => eprintln!("error while reading line uci"),
                 _ => (),
             }
-            
+
             if self.decrypt_cmd(&buf.trim()) {
                 break;
             }
@@ -78,10 +78,11 @@ impl UniversalChessInterface {
             s => {
                 if s.contains("setoption") {
                     let str: Vec<&str> = s.split(" ").collect();
-                    self.set(str[1], str[2], str[3]);
+                    self.set(str[2], str[4]);
                 }
                 if s.contains("position") {
-                    self.pos();
+                    let str: Vec<&str> = s.split(" ").collect();
+                    self.pos(str[2], str[4]);
                 }
                 if s.contains("go") {
                     self.go();
@@ -91,11 +92,33 @@ impl UniversalChessInterface {
         false
     }
 
-    fn set(&mut self, name: &str, id: &str, value: &str) {
+    fn set(&mut self, id: &str, value: &str) {
+        match id {
+            "Threads" => {
+                let x = value.parse::<usize>();
+                if x.is_err() {
+                    eprintln!("Cannot parse value {} for setoption {}", value, id);
+                }
+                let cores = std::thread::available_parallelism()
+                    .unwrap()
+                    .get()
+                    .max(x.unwrap());
 
+                rayon::ThreadPoolBuilder::new()
+                    .num_threads(cores.saturating_sub(1).max(1))
+                    .build_global()
+                    .unwrap();
+            }
+            _ => (),
+        }
     }
 
-    fn pos(&mut self) {}
+    fn pos(&mut self, id: &str, value: &str) {
+        match id {
+            "startpos" => self.chess.restart(),
+            _ => ()
+        }
+    }
 
     fn go(&mut self) {}
 }

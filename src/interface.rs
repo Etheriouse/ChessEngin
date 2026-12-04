@@ -364,7 +364,7 @@ impl<'a> Window<'a> {
                 } else {
                     if let Some(p) = self.chess.get(&look) {
                         if self.who_play == p.color {
-                            self.select_cell_move = self.chess.moves(&look);
+                            self.select_cell_move = self.chess.moves(&look, false);
                             self.select_cell = Some(look);
                         }
                     }

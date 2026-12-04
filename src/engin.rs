@@ -66,7 +66,7 @@ pub struct Engin {
  * Movement
  */
 impl Engin {
-    pub fn moves(&mut self, from: &Pos) -> Vec<Move> {
+    pub fn moves(&mut self, from: &Pos, quiesearch: bool) -> Vec<Move> {
         let Some(p) = self.board[from.index()] else {
             return vec![];
         };
@@ -74,11 +74,17 @@ impl Engin {
         let mut base = vec![];
 
         for to in self.theoretical_moves(from) {
-            if self.board[to.index()].is_some_and(|p| p.kind == Type::King) {
+            let target = self.board[to.index()];
+
+            if target.is_some_and(|p| p.kind == Type::King) {
                 continue;
             }
 
             let promotion = p.kind == Type::Pawn && (to.i == 0 || to.i == SIZE - 1);
+
+            if quiesearch && target.is_none() && !promotion {
+                continue;
+            }
 
             let proms: &[Option<Type>] = if promotion {
                 &[
@@ -273,21 +279,47 @@ impl Engin {
         }
     }
 
-    pub fn mobility(&self, from: &Pos) -> Vec<Pos> {
-        let mut base = vec![];
+    pub fn mobility(&self, from: &Pos) -> usize {
+        let mut base = 0;
 
-        match self.board[from.index()] {
-            None => (),
+        base += match self.board[from.index()] {
+            None => 0,
             Some(Piece { color, kind }) => match kind {
-                Type::Rook => self.move_line(from, &mut base, color, &ROOK),
-                Type::Bishop => self.move_line(from, &mut base, color, &BISHOP),
-                Type::Knight => self.patern(from, &mut base, color, &KNIGHT),
-                Type::Queen => self.move_line(from, &mut base, color, &QUEEN),
-                _ => (),
+                Type::Rook => self.mobility_line(from, color, &ROOK),
+                Type::Bishop => self.mobility_line(from, color, &BISHOP),
+                Type::Knight => self.mobility_line(from, color, &KNIGHT),
+                Type::Queen => self.mobility_line(from, color, &QUEEN),
+                _ => 0,
             },
+        };
+
+        base
+    }
+
+    fn mobility_line(&self, from: &Pos, color_piece: bool, dir: &[[i8; 2]]) -> usize {
+        let mut count = 0;
+
+        for d in dir {
+            let mut look = from.from(d[0], d[1]);
+
+            while (0..SIZE).contains(&look.i) && (0..SIZE).contains(&look.j) {
+                match self.board[look.index()] {
+                    Some(p) => {
+                        if p.color != color_piece {
+                            count += 1;
+                        }
+                        break;
+                    }
+
+                    None => count += 1,
+                }
+
+                look.i += d[0];
+                look.j += d[1];
+            }
         }
 
-        return base;
+        count
     }
 }
 
@@ -299,7 +331,7 @@ pub struct UndoCtx {
     black_king: Pos,
     moved: Piece,
     halfmove_clock: u16, // if 100 -> match nulle (remi a 0 si joue pawn or capture sinon +1)
-    halfmove: u16, 
+    halfmove: u16,
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Hash)]
@@ -424,13 +456,29 @@ impl Engin {
         return !self.check(camp) && !self.has_legal_moves(camp);
     }
 
+    pub fn legal_moves(&mut self, camp: bool, quiesearch: bool) -> Vec<Move> {
+        let mut mvs = Vec::with_capacity(64);
+
+        for i in 0..SIZE {
+            for j in 0..SIZE {
+                let from = Pos::is(i, j);
+
+                if self.board[from.index()].is_some_and(|p| p.color == camp) {
+                    mvs.extend(self.moves(&from, quiesearch));
+                }
+            }
+        }
+
+        mvs
+    }
+
     pub fn has_legal_moves(&mut self, color: bool) -> bool {
         for i in 0..SIZE {
             for j in 0..SIZE {
                 let pos = Pos::is(i, j);
 
                 if self.board[pos.index()].is_some_and(|p| p.color == color)
-                    && !self.moves(&pos).is_empty()
+                    && !self.moves(&pos, false).is_empty()
                 {
                     return true;
                 }
@@ -508,7 +556,7 @@ impl Engin {
             halfmove: self.halfmove,
         };
 
-        self.halfmove+=1;
+        self.halfmove += 1;
 
         let head = match mv.prom {
             Some(kind) if moved.kind == Type::Pawn => Piece {
@@ -520,8 +568,8 @@ impl Engin {
 
         self.pass = None;
 
-        let little = 1;
-        let big = 0;
+        let little = 0;
+        let big = 1;
 
         match moved.kind {
             Type::Pawn => {
@@ -670,7 +718,7 @@ impl Engin {
             mv.from.to_string() + &mv.to.to_string()
         });
 
-        self.current_hash = self.hash_zobrist();
+        self.current_hash = self.hash_board();
         self.pos_history.push(self.current_hash);
     }
 
@@ -704,7 +752,7 @@ impl Engin {
                     continue;
                 }
 
-                for candidate in self.moves(&pos) {
+                for candidate in self.moves(&pos, false) {
                     if candidate.to.index() != mv.to.index() {
                         continue;
                     }
@@ -737,7 +785,7 @@ impl Engin {
         }
     }
 
-    fn hash_zobrist(&self) -> u64 {
+    fn hash_board(&self) -> u64 {
         let mut hasher = DefaultHasher::new();
         self.board.hash(&mut hasher);
         self.played.hash(&mut hasher);
@@ -745,6 +793,28 @@ impl Engin {
         self.pass.hash(&mut hasher);
 
         return hasher.finish();
+    }
+
+    pub fn perft(&mut self, depth: u8, camp: bool) -> u64 {
+        if depth == 0 {
+            return 1;
+        }
+
+        let moves = self.legal_moves(camp, false);
+
+        if depth == 1 {
+            return moves.len() as u64;
+        }
+
+        let mut nodes = 0;
+
+        for mv in moves {
+            let ctx = self.do_mv(&mv);
+            nodes += self.perft(depth - 1, !camp);
+            self.undo_mv(&mv, ctx);
+        }
+
+        nodes
     }
 }
 
@@ -831,10 +901,10 @@ impl Engin {
      * Outisde of board considered as None
      */
     pub fn get(&self, p: &Pos) -> Option<Piece> {
-        if (0..SIZE * SIZE).contains(&(p.index() as i8)) {
-            return self.board[p.index()];
+        if (0..SIZE).contains(&p.i) && (0..SIZE).contains(&p.j) {
+            self.board[p.index()]
         } else {
-            return None;
+            None
         }
     }
 

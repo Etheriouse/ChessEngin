@@ -51,7 +51,7 @@ fn main() {
         panic!("In the configuration file config.toml, the parameter for game ia_play and ia_self need to be exclusif");
     }
 
-    let cores = std::thread::available_parallelism().unwrap().get().max(config.engin.threads);
+    let cores = std::thread::available_parallelism().unwrap().get().min(config.engin.threads);
     
     println!("Threads disponibles : {}", cores);
     println!("{}", cores.saturating_sub(1).max(1));
@@ -65,7 +65,8 @@ fn main() {
     let settings = Settings::new(config.game.f3);
 
     let mut chess = Engin::classic(config.game.played);
-    let mut ia = Robot::level(config.game.ia_level);
+    let mut ia = Robot::level(config.game.ia_level, config.engin.max_depth_quies);
+    
     let mut window = Window::new(&mut chess, config.window.width, config.window.height, config.game.ia_play, config.game.ia_self, r_settings, settings, config.game.min);
 
     window.set_fps(config.window.fps);
@@ -89,7 +90,7 @@ fn main() {
 
 pub fn man_vs_ia() {
     let mut engin = Engin::classic(true);
-    let mut robot = Robot::level(4);
+    let mut robot = Robot::level(4, 6);
     let strenght = 4;
 
     let max_turn = 200;
@@ -135,7 +136,7 @@ pub fn man_vs_ia() {
                     prom: None,
                 };
 
-                if engin.moves(&from).contains(&tmp) {
+                if engin.moves(&from, false).contains(&tmp) {
                     mv = Some(tmp);
                     break;
                 }

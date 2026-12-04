@@ -12,7 +12,7 @@ use crate::{
 
 pub fn evalutate(time_loop: u64) {
     let mut chess = Engin::_empty(true);
-    let mut ia = Robot::level(4); // level of evaluate function
+    let mut ia = Robot::level(4, 6); // level of evaluate function
     kiwipete(&mut chess);
     println!("try: {}", time_loop);
     let (d, _) = mean_time(time_loop, || {
@@ -39,7 +39,7 @@ pub fn evalutate(time_loop: u64) {
 
 pub fn search(depth: u8, time_loop: u64, not_minmax: bool) {
     let mut chess = Engin::_empty(true);
-    let mut ia = Robot::level(4); // level of evaluate function
+    let mut ia = Robot::level(4, 6); // level of evaluate function
     kiwipete(&mut chess);
 
     println!("depth: {}, try: {}", depth, time_loop);

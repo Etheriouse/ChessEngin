@@ -30,7 +30,7 @@ fn empty_with_kings() -> Engin {
 
 // Pour les coups ordinaires : une destination correspond à un seul Move.
 fn assert_pawn_moves(chess: &mut Engin, from: &str, expected: &[&str]) {
-    let moves = chess.moves(&Pos::at(from));
+    let moves = chess.moves(&Pos::at(from), false);
 
     assert_eq!(
         moves.len(),
@@ -48,7 +48,7 @@ fn assert_pawn_moves(chess: &mut Engin, from: &str, expected: &[&str]) {
 
 // Pour chaque case de promotion, il doit y avoir exactement 4 Move : Q, R, B, N.
 fn assert_promotions(chess: &mut Engin, from: &str, destinations: &[&str]) {
-    let moves = chess.moves(&Pos::at(from));
+    let moves = chess.moves(&Pos::at(from), false);
     assert_eq!(
         moves.len(),
         destinations.len() * 4,
@@ -78,13 +78,13 @@ fn initial_pawns() {
     let mut chess = Engin::classic(true);
 
     for j in 0..SIZE {
-        let white_moves = chess.moves(&Pos::is(6, j));
+        let white_moves = chess.moves(&Pos::is(6, j), false);
 
         assert_eq!(white_moves.len(), 2);
         assert!(white_moves.iter().any(|mv| mv.to == Pos::is(5, j)));
         assert!(white_moves.iter().any(|mv| mv.to == Pos::is(4, j)));
 
-        let black_moves = chess.moves(&Pos::is(1, j));
+        let black_moves = chess.moves(&Pos::is(1, j), false);
 
         assert_eq!(black_moves.len(), 2);
         assert!(black_moves.iter().any(|mv| mv.to == Pos::is(2, j)));

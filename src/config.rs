@@ -14,6 +14,7 @@ pub struct EngineConfig {
     pub depth: u8,
     pub threads: usize,
     pub search: TypeSearch,
+    pub max_depth_quies: u64,
     pub uci_protocol: bool,
 }
 

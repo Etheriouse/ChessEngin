@@ -46,7 +46,7 @@ fn empty_with_kings(white: &str, black: &str) -> Engin {
 }
 
 fn assert_king_moves(chess: &mut Engin, from: &str, expected: &[&str]) {
-    let moves = chess.moves(&Pos::at(from));
+    let moves = chess.moves(&Pos::at(from), false);
 
     assert_eq!(
         moves.len(),
@@ -224,9 +224,6 @@ fn king_cannot_castle_while_in_check() {
     rook(&mut chess, true, "h1");
     rook(&mut chess, false, "e8");
     chess.castle_rule = [true; 4];
-
-    println!("{}", chess);
-    println!("{:?}", chess.moves(&Pos::at("e1")));
 
     assert_king_moves(&mut chess, "e1", &["d1", "f1", "d2", "f2"]);
 }

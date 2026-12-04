@@ -518,7 +518,7 @@ fn bishop_stays_on_same_square_color() {
     let mut chess = Engin::_empty(true);
     bishop(&mut chess, true, "d4");
 
-    let moves = chess.moves(&Pos::at("d4"));
+    let moves = chess.moves(&Pos::at("d4"), false);
     let from = Pos::at("d4");
 
     assert_eq!(moves.len(), 13);
@@ -544,8 +544,8 @@ fn bishop_same_moves_for_both_colors() {
     let mut black = Engin::_empty(true);
     bishop(&mut black, false, "e4");
 
-    let white_moves = white.moves(&Pos::at("e4"));
-    let black_moves = black.moves(&Pos::at("e4"));
+    let white_moves = white.moves(&Pos::at("e4"), false);
+    let black_moves = black.moves(&Pos::at("e4"), false);
 
     assert_eq!(white_moves.len(), black_moves.len());
 

@@ -1,7 +1,7 @@
 use super::*;
 
 fn assert_moves(chess: &mut Engin, from: &str, expected: &[&str]) {
-    let moves = chess.moves(&Pos::at(from));
+    let moves = chess.moves(&Pos::at(from), false);
 
     assert_eq!(
         moves.len(),

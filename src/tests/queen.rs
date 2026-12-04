@@ -24,9 +24,9 @@ fn assert_queen_is_rook_plus_bishop(from: &str, white: bool, obstacles: &[(&str,
     piece(&mut rook_board, white, Type::Rook, from);
     piece(&mut bishop_board, white, Type::Bishop, from);
 
-    let queen_moves = queen_board.moves(&Pos::at(from));
-    let rook_moves = rook_board.moves(&Pos::at(from));
-    let bishop_moves = bishop_board.moves(&Pos::at(from));
+    let queen_moves = queen_board.moves(&Pos::at(from), false);
+    let rook_moves = rook_board.moves(&Pos::at(from), false);
+    let bishop_moves = bishop_board.moves(&Pos::at(from), false);
 
     let mut expected = rook_moves;
     expected.extend(bishop_moves);
@@ -163,7 +163,7 @@ fn queen_cannot_jump_over_pieces() {
     piece(&mut chess, true, Type::Pawn, "e5");
     piece(&mut chess, false, Type::Pawn, "g7");
 
-    let moves = chess.moves(&Pos::at("d4"));
+    let moves = chess.moves(&Pos::at("d4"), false);
 
     let contains = |square: &str| moves.iter().any(|mv| mv.to == Pos::at(square));
 

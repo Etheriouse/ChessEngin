@@ -1,4 +1,7 @@
-use std::thread::{self, JoinHandle};
+use std::{
+    println,
+    thread::{self, JoinHandle},
+};
 
 use rayon::prelude::*;
 use serde::Deserialize;
@@ -8,10 +11,14 @@ use crate::{
     engin::*,
 };
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Robot {
     level: u8,
     pub node_visit: u64,
+    pub node_quisearch_visit: u64,
+    max_depth_quies: u64,
+    hit_depth_quies: u64,
+    max_depth_reached_q: u64,
 }
 
 #[derive(Clone, Copy, Deserialize, Debug)]
@@ -29,13 +36,21 @@ impl Robot {
         Self {
             level: 3,
             node_visit: 0,
+            node_quisearch_visit: 0,
+            hit_depth_quies: 0,
+            max_depth_reached_q: 0,
+            max_depth_quies: 6,
         }
     }
 
-    pub fn level(l: u8) -> Self {
+    pub fn level(l: u8, max_q: u64) -> Self {
         Self {
             level: l,
             node_visit: 0,
+            hit_depth_quies: 0,
+            max_depth_reached_q: 0,
+            node_quisearch_visit: 0,
+            max_depth_quies: max_q,
         }
     }
 
@@ -49,14 +64,27 @@ impl Robot {
         let mut search = (*self).clone();
         let mut engin = (*engin).clone();
 
-        thread::spawn(move || match which {
-            TypeSearch::Minmax => search.minmax(depth, &mut engin, camp),
-            TypeSearch::AlphaBeta => search.alpha_beta(depth, &mut engin, camp),
-            TypeSearch::Orderring => search.orderring(depth, &mut engin, camp),
-            TypeSearch::Quiesearch => search.quiescence(depth, &mut engin, camp),
-            TypeSearch::ZobristHashing => todo!(),
-            TypeSearch::TranspositionTable => todo!(),
-        })
+        let handle = thread::spawn(move || {
+            let start = std::time::Instant::now();
+            let m = match which {
+                TypeSearch::Minmax => search.minmax(depth, &mut engin, camp),
+                TypeSearch::AlphaBeta => search.alpha_beta(depth, &mut engin, camp),
+                TypeSearch::Orderring => search.orderring(depth, &mut engin, camp),
+                TypeSearch::Quiesearch => search.quiescence(depth, &mut engin, camp),
+                TypeSearch::ZobristHashing => todo!(),
+                TypeSearch::TranspositionTable => todo!(),
+            };
+
+            let total = search.node_visit + search.node_quisearch_visit;
+            println!("time: {:?}", start.elapsed());
+            println!("NPS: {:.2}", total as f64 / start.elapsed().as_secs_f64());
+            println!("type: {:?}", which);
+            println!("node explore: {}", search.node_visit);
+            println!("node quiesearch: {}", search.node_quisearch_visit);
+            println!("{:?}", search);
+            m
+        });
+        handle
     }
 
     pub fn minmax(&mut self, depth: u8, engin: &mut Engin, camp: bool) -> Option<Move> {
@@ -68,7 +96,7 @@ impl Robot {
                 match engin.get(&from) {
                     Some(piece) => {
                         if !(piece.color ^ camp) {
-                            for to_mv in engin.moves(&from) {
+                            for to_mv in engin.moves(&from, false) {
                                 let ctx = engin.do_mv(&to_mv);
                                 let tmp = self.minmax_(depth - 1, engin, !camp, camp);
                                 if best.is_none() || tmp > reach {
@@ -116,7 +144,7 @@ impl Robot {
                 match engin.get(&from) {
                     Some(piece) => {
                         if !(piece.color ^ cp) {
-                            for to_mv in engin.moves(&from) {
+                            for to_mv in engin.moves(&from, false) {
                                 let ctx = engin.do_mv(&to_mv);
 
                                 let value = self.minmax_(depth - 1, engin, !cp, camp);
@@ -150,7 +178,7 @@ impl Robot {
                 match engin.get(&from) {
                     Some(piece) => {
                         if !(piece.color ^ camp) {
-                            for to_mv in engin.moves(&from) {
+                            for to_mv in engin.moves(&from, false) {
                                 let ctx = engin.do_mv(&to_mv);
                                 let tmp =
                                     self.alpha_beta_(depth - 1, engin, !camp, camp, alpha, beta);
@@ -206,7 +234,7 @@ impl Robot {
                 match engin.get(&from) {
                     Some(piece) => {
                         if !(piece.color ^ cp) {
-                            for to_mv in engin.moves(&from) {
+                            for to_mv in engin.moves(&from, false) {
                                 let ctx = engin.do_mv(&to_mv);
 
                                 let value =
@@ -249,17 +277,8 @@ impl Robot {
     pub fn orderring(&mut self, depth: u8, engin: &mut Engin, camp: bool) -> Option<Move> {
         let alpha = -f32::INFINITY;
         let beta = f32::INFINITY;
-        let mut moves = Vec::new();
-        for i in 0..SIZE {
-            for j in 0..SIZE {
-                let from = Pos::is(i, j);
-                if let Some(p) = engin.get(&from) {
-                    if !(p.color ^ camp) {
-                        moves.extend(engin.moves(&from));
-                    }
-                }
-            }
-        }
+        let mut moves = engin.legal_moves(camp, false);
+
         self.ordering_moves(&mut moves, engin);
 
         let search = &*self;
@@ -321,7 +340,7 @@ impl Robot {
                 let from = Pos::is(i, j);
                 if let Some(piece) = engin.get(&from) {
                     if !(piece.color ^ cp) {
-                        mvs.extend(engin.moves(&from));
+                        mvs.extend(engin.moves(&from, false));
                     }
                 }
             }
@@ -386,35 +405,50 @@ impl Robot {
     }
 
     pub fn quiescence(&mut self, depth: u8, engin: &mut Engin, camp: bool) -> Option<Move> {
-        let mut best = None;
-        let mut reach = -f32::INFINITY;
+        self.node_visit += 1;
         let alpha = -f32::INFINITY;
         let beta = f32::INFINITY;
-        for i in 0..SIZE {
-            for j in 0..SIZE {
-                let from = Pos::is(i, j);
-                match engin.get(&from) {
-                    Some(piece) => {
-                        if !(piece.color ^ camp) {
-                            let mut mvs = engin.moves(&from);
-                            self.ordering_moves(&mut mvs, engin);
-                            for to_mv in mvs {
-                                let ctx = engin.do_mv(&to_mv);
-                                let tmp =
-                                    self.orderring_(depth - 1, engin, !camp, camp, alpha, beta);
-                                if best.is_none() || tmp > reach {
-                                    best = Some(to_mv);
-                                    reach = reach.max(tmp);
-                                }
-                                engin.undo_mv(&to_mv, ctx);
-                            }
-                        }
-                    }
-                    None => continue,
-                }
-            }
-        }
-        return best;
+        let mut moves = engin.legal_moves(camp, false);
+
+        self.ordering_moves(&mut moves, engin);
+
+        let search = &*self;
+        let chess = &*engin;
+
+        let result: Vec<_> = moves
+            .into_par_iter()
+            .map(|mv| {
+                let mut local_engin = (*chess).clone();
+                let mut local_search = (*search).clone();
+                local_search.node_visit = 0;
+                local_search.node_quisearch_visit = 0;
+
+                let ctx = local_engin.do_mv(&mv);
+
+                let value =
+                    local_search.quiescence_(depth - 1, &mut local_engin, !camp, camp, alpha, beta);
+
+                local_engin.undo_mv(&mv, ctx);
+
+                (
+                    mv,
+                    value,
+                    local_search.node_visit,
+                    local_search.node_quisearch_visit,
+                    local_search.max_depth_reached_q,
+                    local_search.hit_depth_quies,
+                )
+            })
+            .collect();
+
+        self.node_visit = result.iter().map(|r| r.2).sum();
+        self.node_quisearch_visit = result.iter().map(|r| r.3).sum();
+        self.max_depth_reached_q = result.iter().map(|r| r.4).max().unwrap_or(0);
+
+        self.hit_depth_quies = result.iter().map(|r| r.5).sum();
+        let best = result.into_iter().max_by(|a, b| a.1.total_cmp(&b.1));
+
+        best.map(|(mv, _, _, _, _, _)| mv)
     }
 
     // not finish todo
@@ -438,28 +472,18 @@ impl Robot {
             return reach;
         }
         if engin.draw_possible() {
-            return -5.0f32;
+            return -1.0f32;
         }
 
         if engin.stalemate(cp) {
-            return -9.0f32;
+            return -1.0f32;
         }
 
         if depth == 0 {
-            return self.quiesearch(engin, !cp, camp, alpha, beta);
+            return self.quiesearch(self.max_depth_quies, engin, cp, camp, alpha, beta);
         }
 
-        let mut mvs = Vec::new();
-        for i in 0..SIZE {
-            for j in 0..SIZE {
-                let from = Pos::is(i, j);
-                if let Some(piece) = engin.get(&from) {
-                    if !(piece.color ^ cp) {
-                        mvs.extend(engin.moves(&from));
-                    }
-                }
-            }
-        }
+        let mut mvs = engin.legal_moves(cp, false);
 
         // sort all the move insted of each vector of piece
         self.ordering_moves(&mut mvs, engin);
@@ -498,27 +522,50 @@ impl Robot {
 
     fn quiesearch(
         &mut self,
+        max_depth: u64,
         engin: &mut Engin,
         cp: bool,
         camp: bool,
         mut alpha: f32,
         mut beta: f32,
     ) -> f32 {
-        self.node_visit += 1;
+        // calcule depth reached
+        self.node_quisearch_visit += 1;
+        self.max_depth_reached_q = self
+            .max_depth_reached_q
+            .max(self.max_depth_quies - max_depth);
+
+        if max_depth == 0 {
+            self.hit_depth_quies += 1;
+            return self.evaluate(engin, camp);
+        }
+
         let mut reach = if cp == camp {
             -f32::INFINITY
         } else {
             f32::INFINITY
         };
 
-        if engin.checkmate(cp) {
-            return reach;
-        }
-        if engin.stalemate(cp) {
-            return -5.0f32;
+        let check = engin.check(cp);
+        let mut mvs = engin.legal_moves(cp, false);
+
+        if mvs.is_empty() {
+            return if check {
+                if cp == camp {
+                    -f32::INFINITY
+                } else {
+                    f32::INFINITY
+                }
+            } else {
+                -1.0// Pat
+            };
         }
 
-        let check = engin.check(cp);
+        self.ordering_moves(&mut mvs, engin);
+
+        if max_depth == 0 {
+            return self.evaluate(engin, camp);
+        }
 
         if !check {
             reach = self.evaluate(engin, camp);
@@ -534,53 +581,40 @@ impl Robot {
             }
         }
 
-        let mut mvs = Vec::new();
-        for i in 0..SIZE {
-            for j in 0..SIZE {
-                let from = Pos::is(i, j);
-                if let Some(piece) = engin.get(&from) {
-                    if !(piece.color ^ cp) {
-                        mvs.extend(engin.moves(&from));
-                    }
-                }
-            }
+        if !check {
+            mvs.retain(|mv| engin.get(&mv.to).is_some() || mv.prom.is_some());
         }
 
+        self.ordering_moves(&mut mvs, engin);
+
         for mv in mvs {
-            let do_capture = engin.get(&mv.to).is_some();
-            // let do_prom = engin.get(&mv.from).is_some_and(|p| p.kind == Type::Pawn)
-            //     && mv.to.i == (if cp { 0 } else { SIZE - 1 });
-            let do_prom = mv.prom.is_some();
+            // call quieasch
+            let ctx = engin.do_mv(&mv);
 
-            if check || do_capture || do_prom {
-                // call quieasch
-                let ctx = engin.do_mv(&mv);
-
-                let value = self.quiesearch(engin, !cp, camp, alpha, beta);
-                //let value = self.alpha_beta_order_(depth - 1, engin, !cp, camp, alpha, beta);
-                if cp != camp {
-                    // min node
-                    beta = beta.min(value);
-                    if alpha >= beta {
-                        engin.undo_mv(&mv, ctx);
-                        return beta;
-                    }
-                } else {
-                    // max node
-                    alpha = alpha.max(value);
-                    if alpha >= beta {
-                        engin.undo_mv(&mv, ctx);
-                        return alpha;
-                    }
+            let value = self.quiesearch(max_depth - 1, engin, !cp, camp, alpha, beta);
+            //let value = self.alpha_beta_order_(depth - 1, engin, !cp, camp, alpha, beta);
+            if cp != camp {
+                // min node
+                beta = beta.min(value);
+                if alpha >= beta {
+                    engin.undo_mv(&mv, ctx);
+                    return beta;
                 }
-
-                reach = if cp == camp {
-                    reach.max(value)
-                } else {
-                    reach.min(value)
-                };
-                engin.undo_mv(&mv, ctx);
+            } else {
+                // max node
+                alpha = alpha.max(value);
+                if alpha >= beta {
+                    engin.undo_mv(&mv, ctx);
+                    return alpha;
+                }
             }
+
+            reach = if cp == camp {
+                reach.max(value)
+            } else {
+                reach.min(value)
+            };
+            engin.undo_mv(&mv, ctx);
         }
 
         reach
@@ -659,7 +693,7 @@ impl Robot {
                         crate::chess::Type::King => KING_TABLE[y][x],
                         crate::chess::Type::Queen => QUEEN_TABLE[y][x],
                         crate::chess::Type::Pawn => {
-                            PAWN_TABLE[y][x] + self.pawn_structure(engin, &head, camp)
+                            PAWN_TABLE[y][x] + self.pawn_structure(engin, &head, p.color)
                         }
                     };
                     let value = pv + p.value();
@@ -822,24 +856,20 @@ impl Robot {
                     let x = j as usize;
                     let pv = match p.kind {
                         crate::chess::Type::Bishop => {
-                            BISHOP_TABLE[y][x]
-                                + engin.mobility(&head).iter().count() as f32 * MOBILITYS_CELL[0]
+                            BISHOP_TABLE[y][x] + engin.mobility(&head) as f32 * MOBILITYS_CELL[0]
                         }
                         crate::chess::Type::Knight => {
-                            KNIGHT_TABLE[y][x]
-                                + engin.mobility(&head).iter().count() as f32 * MOBILITYS_CELL[1]
+                            KNIGHT_TABLE[y][x] + engin.mobility(&head) as f32 * MOBILITYS_CELL[1]
                         }
                         crate::chess::Type::Rook => {
-                            ROOK_TABLE[y][x]
-                                + engin.mobility(&head).iter().count() as f32 * MOBILITYS_CELL[2]
+                            ROOK_TABLE[y][x] + engin.mobility(&head) as f32 * MOBILITYS_CELL[2]
                         }
                         crate::chess::Type::Queen => {
-                            QUEEN_TABLE[y][x]
-                                + engin.mobility(&head).iter().count() as f32 * MOBILITYS_CELL[3]
+                            QUEEN_TABLE[y][x] + engin.mobility(&head) as f32 * MOBILITYS_CELL[3]
                         }
                         crate::chess::Type::King => KING_TABLE[y][x],
                         crate::chess::Type::Pawn => {
-                            PAWN_TABLE[y][x] + self.pawn_structure(engin, &head, camp)
+                            PAWN_TABLE[y][x] + self.pawn_structure(engin, &head, p.color)
                         }
                     };
                     let value = pv + p.value();
@@ -875,7 +905,7 @@ impl Robot {
                             middlegame_bonus += BISHOP_TABLE_MG[y as usize][j as usize] * sign;
                             endgame_bonus += BISHOP_TABLE_EG[y as usize][j as usize] * sign;
 
-                            engin.mobility(&head).iter().count() as f32 * MOBILITYS_CELL[0]
+                            engin.mobility(&head) as f32 * MOBILITYS_CELL[0]
                         }
                         Type::Knight => {
                             knights += 1;
@@ -883,7 +913,7 @@ impl Robot {
                             middlegame_bonus += KNIGHT_TABLE_MG[y as usize][j as usize] * sign;
                             endgame_bonus += KNIGHT_TABLE_EG[y as usize][j as usize] * sign;
 
-                            engin.mobility(&head).iter().count() as f32 * MOBILITYS_CELL[1]
+                            engin.mobility(&head) as f32 * MOBILITYS_CELL[1]
                         }
                         Type::Rook => {
                             rooks += 1;
@@ -891,7 +921,7 @@ impl Robot {
                             middlegame_bonus += ROOK_TABLE_MG[y as usize][j as usize] * sign;
                             endgame_bonus += ROOK_TABLE_EG[y as usize][j as usize] * sign;
 
-                            engin.mobility(&head).iter().count() as f32 * MOBILITYS_CELL[2]
+                            engin.mobility(&head) as f32 * MOBILITYS_CELL[2]
                         }
                         Type::Queen => {
                             queens += 1;
@@ -899,7 +929,7 @@ impl Robot {
                             middlegame_bonus += QUEEN_TABLE_MG[y as usize][j as usize] * sign;
                             endgame_bonus += QUEEN_TABLE_EG[y as usize][j as usize] * sign;
 
-                            engin.mobility(&head).iter().count() as f32 * MOBILITYS_CELL[3]
+                            engin.mobility(&head) as f32 * MOBILITYS_CELL[3]
                         }
                         crate::chess::Type::King => {
                             opening_bonus += KING_TABLE_OP[y as usize][j as usize] * sign;
@@ -911,7 +941,7 @@ impl Robot {
                             opening_bonus += PAWN_TABLE_OP[y as usize][j as usize] * sign;
                             middlegame_bonus += PAWN_TABLE_MG[y as usize][j as usize] * sign;
                             endgame_bonus += PAWN_TABLE_EG[y as usize][j as usize] * sign;
-                            self.pawn_structure(engin, &head, camp)
+                            self.pawn_structure(engin, &head, p.color)
                         }
                     };
                     let value = flt_b + p.value();

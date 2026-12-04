@@ -492,8 +492,8 @@ fn rook_same_moves_for_both_colors() {
     let mut black = Engin::_empty(true);
     rook(&mut black, false, "e4");
 
-    let white_moves = white.moves(&Pos::at("e4"));
-    let black_moves = black.moves(&Pos::at("e4"));
+    let white_moves = white.moves(&Pos::at("e4"), false);
+    let black_moves = black.moves(&Pos::at("e4"), false);
 
     assert_eq!(white_moves.len(), black_moves.len());
 
