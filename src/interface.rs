@@ -54,8 +54,8 @@ const TEXT_DISABLE: Color = Color::new(100, 100, 96, 255); // #646460
 const POSSIBLE_PROMOTION: [Type; 4] = [Type::Queen, Type::Rook, Type::Bishop, Type::Knight];
 
 pub struct RobotSetting {
-    depth: u8,
-    algorithm: TypeSearch,
+    pub depth: u8,
+    pub algorithm: TypeSearch,
 }
 
 pub enum ResultGame {

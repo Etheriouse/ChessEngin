@@ -80,9 +80,11 @@ impl Engin {
                 continue;
             }
 
+            let en_passant =
+                p.kind == Type::Pawn && from.j != to.j && target.is_none() && self.pass == Some(to);
             let promotion = p.kind == Type::Pawn && (to.i == 0 || to.i == SIZE - 1);
 
-            if quiesearch && target.is_none() && !promotion {
+            if quiesearch && target.is_none() && !promotion && !en_passant {
                 continue;
             }
 
@@ -178,6 +180,18 @@ impl Engin {
 
         let dir = if color_piece { -1 } else { 1 }; // vertical movement (i axis)
         let start = if color_piece { 6 } else { 1 }; // row 
+
+        if let Some(pass) = self.pass {
+            if pass.i == from.i + dir
+                && (pass.j - from.j).abs() == 1
+                && self.get(&pass).is_none()
+                && self
+                    .get(&Pos::is(from.i, pass.j))
+                    .is_some_and(|p| p.kind == Type::Pawn && p.color != color_piece)
+            {
+                base.push(pass);
+            }
+        }
 
         if from.j > 0 {
             match self.board[from.indexa(dir, -1)] {
@@ -332,6 +346,7 @@ pub struct UndoCtx {
     moved: Piece,
     halfmove_clock: u16, // if 100 -> match nulle (remi a 0 si joue pawn or capture sinon +1)
     halfmove: u16,
+    hash: u64,
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Hash)]
@@ -512,8 +527,15 @@ impl Engin {
         let to = mv.to.index();
         let from = mv.from.index();
 
+        // self.board[from] = Some(ctx.moved);
+        // self.board[to] = ctx.eat.map(|(_, p)| p);
+
         self.board[from] = Some(ctx.moved);
-        self.board[to] = ctx.eat.map(|(_, p)| p);
+        self.board[to] = None;
+
+        if let Some((pos, piece)) = ctx.eat {
+            self.board[pos.index()] = Some(piece);
+        }
 
         if ctx.moved.kind == Type::King && mv.from.i == mv.to.i && (mv.to.j - mv.from.j).abs() == 2
         {
@@ -535,6 +557,9 @@ impl Engin {
         self.halfmove = ctx.halfmove;
         self.white.king = ctx.white_king;
         self.black.king = ctx.black_king;
+
+        self.pos_history.pop();
+        self.current_hash = *self.pos_history.last().unwrap();
     }
 
     pub fn do_mv(&mut self, mv: &Move) -> UndoCtx {
@@ -543,7 +568,18 @@ impl Engin {
 
         let moved = self.board[from].expect("No pieces on the starting cell");
 
-        let capture = self.board[to].map(|piece| (mv.to, piece));
+        // let capture = self.board[to].map(|piece| (mv.to, piece));
+
+        let capture = if moved.kind == Type::Pawn
+            && mv.from.j != mv.to.j
+            && self.board[to].is_none()
+            && self.pass == Some(mv.to)
+        {
+            let pos = Pos::is(mv.from.i, mv.to.j);
+            self.board[pos.index()].map(|piece| (pos, piece))
+        } else {
+            self.board[to].map(|piece| (mv.to, piece))
+        };
 
         let ctx = UndoCtx {
             eat: capture,
@@ -554,7 +590,10 @@ impl Engin {
             moved,
             halfmove_clock: self.halfmove_clock,
             halfmove: self.halfmove,
+            hash: self.current_hash,
         };
+
+        self.current_hash ^= self.hash_state();
 
         self.halfmove += 1;
 
@@ -620,7 +659,12 @@ impl Engin {
                         (Pos::is(row, 0), Pos::is(row, 3)) // Grand roque : a -> d
                     };
 
-                    self.board[rook_to.index()] = self.board[rook_from.index()].take();
+                    let rook = self.board[rook_from.index()];
+
+                    self.set_hashed(rook_from.index(), None);
+                    self.set_hashed(rook_to.index(), rook);
+
+                    // self.board[rook_to.index()] = self.board[rook_from.index()].take();
                 }
             }
             _ => (),
@@ -636,13 +680,13 @@ impl Engin {
                         } else {
                             START_BLACK_ROOK
                         };
-                        // left
                         if p.i == start_index {
-                            if p.i == 0 {
+                            // left
+                            if p.j == 0 {
                                 self.castle_rule[big + color_index] = false;
                             }
                             // right
-                            if p.i == 7 {
+                            if p.j == 7 {
                                 self.castle_rule[little + color_index] = false;
                             }
                         }
@@ -655,8 +699,16 @@ impl Engin {
 
         // if king moved > 1 => castle
 
-        self.board[to] = Some(head);
-        self.board[from] = None;
+        if let Some((pos, _)) = capture {
+            self.set_hashed(pos.index(), None);
+            // self.board[pos.index()] = None;
+        }
+
+        self.set_hashed(from, None);
+        self.set_hashed(to, Some(head));
+
+        // self.board[to] = Some(head);
+        // self.board[from] = None;
 
         if moved.kind == Type::King {
             if moved.color {
@@ -672,7 +724,22 @@ impl Engin {
             self.halfmove_clock += 1;
         }
 
+        self.current_hash ^= self.hash_state();
+        self.pos_history.push(self.current_hash);
+
         return ctx;
+    }
+
+    fn set_hashed(&mut self, index: usize, piece: Option<Piece>) {
+        if let Some(old) = self.board[index] {
+            self.current_hash ^= Self::piece_key(old, index);
+        }
+
+        if let Some(new) = piece {
+            self.current_hash ^= Self::piece_key(new, index);
+        }
+
+        self.board[index] = piece;
     }
 }
 
@@ -785,16 +852,6 @@ impl Engin {
         }
     }
 
-    fn hash_board(&self) -> u64 {
-        let mut hasher = DefaultHasher::new();
-        self.board.hash(&mut hasher);
-        self.played.hash(&mut hasher);
-        self.castle_rule.hash(&mut hasher);
-        self.pass.hash(&mut hasher);
-
-        return hasher.finish();
-    }
-
     pub fn perft(&mut self, depth: u8, camp: bool) -> u64 {
         if depth == 0 {
             return 1;
@@ -868,7 +925,7 @@ impl Engin {
             castle_rule: [true; 4],
             pass: None,
             history: vec![],
-            pos_history: vec![],
+            pos_history: vec![0],
             current_hash: 0,
         }
     }
@@ -955,10 +1012,85 @@ impl Engin {
         self.castle_rule = [true; 4];
         self.pass = None;
         self.history = vec![];
-        self.pos_history = vec![];
-        self.current_hash = 0;
+        self.pos_history.clear();
+        self.current_hash = self.hash_board();
+        self.pos_history.push(self.current_hash);
     }
 }
+
+// Hash
+
+impl Engin {
+    fn hash_board(&self) -> u64 {
+        let mut hash = self.hash_state();
+
+        for (index, piece) in self.board.iter().enumerate() {
+            if let Some(p) = piece {
+                hash ^= Self::piece_key(*p, index);
+            }
+        }
+
+        hash
+    }
+
+    fn piece_key(piece: Piece, index: usize) -> u64 {
+        let kind = match piece.kind {
+            Type::Pawn => 0,
+            Type::Knight => 1,
+            Type::Bishop => 2,
+            Type::Rook => 3,
+            Type::Queen => 4,
+            Type::King => 5,
+        };
+
+        let color = if piece.color { 0 } else { 6 };
+
+        ZOBRIST[(color + kind) * 64 + index]
+    }
+
+    fn hash_state(&self) -> u64 {
+        let mut hash = 0;
+
+        if self.played {
+            hash ^= ZOBRIST[768];
+        }
+
+        for i in 0..4 {
+            if self.castle_rule[i] {
+                hash ^= ZOBRIST[769 + i];
+            }
+        }
+
+        if let Some(pass) = self.pass {
+            hash ^= ZOBRIST[773 + pass.j as usize];
+        }
+
+        hash
+    }
+}
+
+const fn generate_keys() -> [u64; 781] {
+    let mut keys = [0u64; 781];
+    let mut seed = 0x123456789ABCDEF0u64;
+    let mut i = 0;
+
+    while i < 781 {
+        seed = seed.wrapping_add(0x9E3779B97F4A7C15);
+
+        let mut z = seed;
+
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
+
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D049BB133111EB);
+
+        keys[i] = z ^ (z >> 31);
+        i += 1;
+    }
+
+    keys
+}
+
+pub static ZOBRIST: [u64; 781] = generate_keys();
 
 /**
  * Manipulation

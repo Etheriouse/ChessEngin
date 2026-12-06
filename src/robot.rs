@@ -1,5 +1,5 @@
 use std::{
-    println,
+    eprintln, println,
     thread::{self, JoinHandle},
 };
 
@@ -10,6 +10,8 @@ use crate::{
     chess::{Piece, Pos, SIZE, Type},
     engin::*,
 };
+
+const MATE_SCORE: f32 = 100_000.0;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Robot {
@@ -70,7 +72,7 @@ impl Robot {
                 TypeSearch::Minmax => search.minmax(depth, &mut engin, camp),
                 TypeSearch::AlphaBeta => search.alpha_beta(depth, &mut engin, camp),
                 TypeSearch::Orderring => search.orderring(depth, &mut engin, camp),
-                TypeSearch::Quiesearch => search.quiescence(depth, &mut engin, camp),
+                TypeSearch::Quiesearch => search.quiescence(depth, 0, &mut engin, camp),
                 TypeSearch::ZobristHashing => todo!(),
                 TypeSearch::TranspositionTable => todo!(),
             };
@@ -86,6 +88,31 @@ impl Robot {
         });
         handle
     }
+
+    pub fn search_depth(
+        &mut self,
+        depth: usize,
+        engin: &mut Engin,
+        camp: bool,
+        which: TypeSearch,
+    ) -> Option<Move> {
+        let mut best = None;
+        for i in 1..(depth + 1) {
+            let handler = self.search(i as u8, engin, camp, which);
+            match handler.join() {
+                Ok(b) => best = b,
+                Err(_) => eprintln!("error during search"),
+            }
+        }
+        best
+    }
+
+    pub fn search_nodes(&mut self, node: usize) {}
+
+    pub fn search_infinite(&mut self) {}
+
+    pub fn search_movetime(&mut self, time: usize) {}
+    pub fn search_wtime(&mut self, wtime: usize, btime: usize) {}
 
     pub fn minmax(&mut self, depth: u8, engin: &mut Engin, camp: bool) -> Option<Move> {
         let mut best = None;
@@ -404,7 +431,13 @@ impl Robot {
         value
     }
 
-    pub fn quiescence(&mut self, depth: u8, engin: &mut Engin, camp: bool) -> Option<Move> {
+    pub fn quiescence(
+        &mut self,
+        depth: u8,
+        ply: usize,
+        engin: &mut Engin,
+        camp: bool,
+    ) -> Option<Move> {
         self.node_visit += 1;
         let alpha = -f32::INFINITY;
         let beta = f32::INFINITY;
@@ -425,8 +458,15 @@ impl Robot {
 
                 let ctx = local_engin.do_mv(&mv);
 
-                let value =
-                    local_search.quiescence_(depth - 1, &mut local_engin, !camp, camp, alpha, beta);
+                let value = local_search.quiescence_(
+                    depth - 1,
+                    ply + 1,
+                    &mut local_engin,
+                    !camp,
+                    camp,
+                    alpha,
+                    beta,
+                );
 
                 local_engin.undo_mv(&mv, ctx);
 
@@ -455,6 +495,7 @@ impl Robot {
     fn quiescence_(
         &mut self,
         depth: u8,
+        ply: usize,
         engin: &mut Engin,
         cp: bool,
         camp: bool,
@@ -469,18 +510,23 @@ impl Robot {
         };
 
         if engin.checkmate(cp) {
-            return reach;
+            return if cp == camp {
+                -MATE_SCORE + ply as f32
+            } else {
+                MATE_SCORE - ply as f32
+            };
         }
+
         if engin.draw_possible() {
-            return -1.0f32;
+            return 0.0f32;
         }
 
         if engin.stalemate(cp) {
-            return -1.0f32;
+            return 0.0f32;
         }
 
         if depth == 0 {
-            return self.quiesearch(self.max_depth_quies, engin, cp, camp, alpha, beta);
+            return self.quiesearch(self.max_depth_quies, ply + 1, engin, cp, camp, alpha, beta);
         }
 
         let mut mvs = engin.legal_moves(cp, false);
@@ -491,7 +537,7 @@ impl Robot {
         for to_mv in mvs {
             let ctx = engin.do_mv(&to_mv);
 
-            let value = self.quiescence_(depth - 1, engin, !cp, camp, alpha, beta);
+            let value = self.quiescence_(depth - 1, ply + 1, engin, !cp, camp, alpha, beta);
 
             if cp != camp {
                 // min node
@@ -523,6 +569,7 @@ impl Robot {
     fn quiesearch(
         &mut self,
         max_depth: u64,
+        ply: usize,
         engin: &mut Engin,
         cp: bool,
         camp: bool,
@@ -549,15 +596,19 @@ impl Robot {
         let check = engin.check(cp);
         let mut mvs = engin.legal_moves(cp, false);
 
+        if engin.draw_possible() {
+            return 0.0f32;
+        }
+
         if mvs.is_empty() {
             return if check {
                 if cp == camp {
-                    -f32::INFINITY
+                    -MATE_SCORE + ply as f32
                 } else {
-                    f32::INFINITY
+                    MATE_SCORE - ply as f32
                 }
             } else {
-                -1.0// Pat
+                0.0 // Pat
             };
         }
 
@@ -582,7 +633,13 @@ impl Robot {
         }
 
         if !check {
-            mvs.retain(|mv| engin.get(&mv.to).is_some() || mv.prom.is_some());
+            mvs.retain(|mv| {
+                let en_passant = engin.pass == Some(mv.to)
+                    && mv.from.j != mv.to.j
+                    && engin.get(&mv.from).is_some_and(|p| p.kind == Type::Pawn);
+
+                engin.get(&mv.to).is_some() || mv.prom.is_some() || en_passant
+            });
         }
 
         self.ordering_moves(&mut mvs, engin);
@@ -591,7 +648,7 @@ impl Robot {
             // call quieasch
             let ctx = engin.do_mv(&mv);
 
-            let value = self.quiesearch(max_depth - 1, engin, !cp, camp, alpha, beta);
+            let value = self.quiesearch(max_depth - 1, ply + 1, engin, !cp, camp, alpha, beta);
             //let value = self.alpha_beta_order_(depth - 1, engin, !cp, camp, alpha, beta);
             if cp != camp {
                 // min node

@@ -15,7 +15,7 @@ threads = 20
 search = "Quiesearch"
 max_depth_quies = 20
 # uci protocol ignore all option here
-uci_protocol = false
+uci_protocol = true
 
 [game]
 # true = white, false = black
@@ -23,7 +23,7 @@ played = true
 f3 = true
 # need to be excusif
 ia_play = false
-ia_self = true
+ia_self = false
 
 ia_level = 5
 min = 40

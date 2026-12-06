@@ -1,124 +1,144 @@
-use std::{eprintln, io, println, time::Duration};
+use std::io::{self, BufRead, Write};
 
-use crate::{config::Config, engin::Engin, robot::Robot};
-
-// GUI → Engine
-//     uci
-//     isready
-//     ucinewgame
-//     position startpos
-//     position fen
-//     position ... moves
-//     go depth
-//     go movetime
-//     go wtime btime winc binc
-//     go infinite
-//     stop
-//     quit
-
-// Engine → GUI
-//     id name
-//     id author
-//     uciok
-//     readyok
-//     bestmove
-//     info depth
-//     info score cp
-//     info score mate
-//     info nodes
-//     info nps
-//     info time
-//     info pv
+use crate::{
+    chess::Type,
+    config::Config,
+    engin::{Engin, Move},
+    robot::{Robot, TypeSearch},
+};
 
 pub struct UniversalChessInterface {
     ia: Robot,
     chess: Engin,
+    depth: u8,
+    algorithm: TypeSearch,
+    position_valid: bool,
 }
 
 impl UniversalChessInterface {
     pub fn run(config: Config) {
-        // let r_settings = RobotSetting::new(config.engin.depth, config.engin.search);
-
-        let mut uci = UniversalChessInterface::new(
-            Robot::level(config.game.ia_level, config.engin.max_depth_quies),
-            Engin::classic(config.game.played),
+        let algorithm = config.engin.search;
+        assert!(
+            !matches!(algorithm, TypeSearch::ZobristHashing | TypeSearch::TranspositionTable),
+            "Algorithme de recherche non implemente"
         );
+
+        let mut uci = Self {
+            ia: Robot::level(config.game.ia_level, config.engin.max_depth_quies),
+            chess: Engin::classic(true),
+            depth: (config.engin.depth as usize).clamp(1, u8::MAX as usize) as u8,
+            algorithm,
+            position_valid: true,
+        };
         uci.run_uci();
     }
 
-    fn new(ia: Robot, chess: Engin) -> Self {
-        Self { ia, chess }
-    }
-
     fn run_uci(&mut self) {
-        loop {
-            let mut buf = String::new();
-            let res = io::stdin().read_line(&mut buf);
-            match res {
-                Err(_) => eprintln!("error while reading line uci"),
+        for line in io::stdin().lock().lines() {
+            let Ok(line) = line else { break };
+            let args: Vec<&str> = line.split_whitespace().collect();
+
+            match args.as_slice() {
+                ["uci"] => {
+                    println!("id name {}", "AyaEngin");
+                    println!("id author {}", "zezeriouze");
+                    println!("uciok");
+                }
+                ["isready"] => println!("readyok"),
+                ["ucinewgame"] => {
+                    self.chess = Engin::classic(true);
+                    self.position_valid = true;
+                }
+                ["position", "startpos"] => self.position(&[]),
+                ["position", "startpos", "moves", moves @ ..] => self.position(moves),
+                // Certains gestionnaires envoient la FEN initiale plutot que startpos.
+                ["position", "fen", "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR", "w", "KQkq", "-", "0", "1"] => self.position(&[]),
+                ["position", "fen", "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR", "w", "KQkq", "-", "0", "1", "moves", moves @ ..] => self.position(moves),
+                ["position", ..] => {
+                    self.position_valid = false;
+                    eprintln!("Position UCI non prise en charge : {line}");
+                }
+                ["go"] => self.go(self.depth),
+                ["go", rest @ ..] => {
+                    let depth = rest.windows(2)
+                        .find(|pair| pair[0] == "depth")
+                        .and_then(|pair| pair[1].parse::<u8>().ok())
+                        .filter(|&d| d > 0);
+                    if let Some(depth) = depth {
+                        self.go(depth);
+                    } else {
+                        eprintln!("Seule la recherche a profondeur fixe est disponible : {line}");
+                        println!("bestmove 0000");
+                    }
+                }
+                ["stop"] | ["setoption", ..] => (),
+                ["quit"] => break,
                 _ => (),
             }
 
-            if self.decrypt_cmd(&buf.trim()) {
+            if io::stdout().flush().is_err() {
                 break;
             }
         }
     }
 
-    fn decrypt_cmd(&mut self, cmd: &str) -> bool {
-        match cmd {
-            "quit" => return true,
-            "uci" => println!("uciok"),
-            "ucinewgame" => self.chess.restart(),
-            "isready" => println!("readyok"),
-            "stop" => {
-                std::thread::sleep(Duration::new(5, 0));
-                // self.ia.stop(); todo
-            }
-            s => {
-                if s.contains("setoption") {
-                    let str: Vec<&str> = s.split(" ").collect();
-                    self.set(str[2], str[4]);
-                }
-                if s.contains("position") {
-                    let str: Vec<&str> = s.split(" ").collect();
-                    self.pos(str[2], str[4]);
-                }
-                if s.contains("go") {
-                    self.go();
-                }
-            }
+    fn position(&mut self, moves: &[&str]) {
+        self.chess = Engin::classic(true);
+        self.position_valid = true;
+
+        for &text in moves {
+            let camp = self.chess.played;
+            let mv = self.chess.legal_moves(camp, false)
+                .into_iter()
+                .find(|mv| Self::move_to_uci(mv) == text);
+
+            let Some(mv) = mv else {
+                eprintln!("Coup UCI illegal ou non implemente : {text}");
+                self.position_valid = false;
+                return;
+            };
+
+            // Engin::mv ne change pas played. Le hash calcule par mv doit
+            // correspondre a la position obtenue, avec le prochain camp au trait.
+            self.chess.played = !camp;
+            self.chess.mv(&mv, camp, false);
         }
-        false
     }
 
-    fn set(&mut self, id: &str, value: &str) {
-        match id {
-            "Threads" => {
-                let x = value.parse::<usize>();
-                if x.is_err() {
-                    eprintln!("Cannot parse value {} for setoption {}", value, id);
-                }
-                let cores = std::thread::available_parallelism()
-                    .unwrap()
-                    .get()
-                    .max(x.unwrap());
+    fn go(&mut self, depth: u8) {
+        if !self.position_valid {
+            println!("bestmove 0000");
+            return;
+        }
 
-                rayon::ThreadPoolBuilder::new()
-                    .num_threads(cores.saturating_sub(1).max(1))
-                    .build_global()
-                    .unwrap();
-            }
+        let camp = self.chess.played;
+        let mut chess = self.chess.clone();
+        let mut ia = self.ia;
+
+        // Appels directs : Robot::search affiche des logs non UCI sur stdout.
+        let best = match self.algorithm {
+            TypeSearch::Minmax => ia.minmax(depth, &mut chess, camp),
+            TypeSearch::AlphaBeta => ia.alpha_beta(depth, &mut chess, camp),
+            TypeSearch::Orderring => ia.orderring(depth, &mut chess, camp),
+            TypeSearch::Quiesearch => ia.quiescence(depth, 0, &mut chess, camp),
+            _ => unreachable!(),
+        };
+
+        match best {
+            Some(mv) => println!("bestmove {}", Self::move_to_uci(&mv)),
+            None => println!("bestmove 0000"),
+        }
+    }
+
+    fn move_to_uci(mv: &Move) -> String {
+        let mut text = format!("{}{}", mv.from, mv.to);
+        match mv.prom {
+            Some(Type::Queen) => text.push('q'),
+            Some(Type::Rook) => text.push('r'),
+            Some(Type::Bishop) => text.push('b'),
+            Some(Type::Knight) => text.push('n'),
             _ => (),
         }
+        text
     }
-
-    fn pos(&mut self, id: &str, value: &str) {
-        match id {
-            "startpos" => self.chess.restart(),
-            _ => ()
-        }
-    }
-
-    fn go(&mut self) {}
 }

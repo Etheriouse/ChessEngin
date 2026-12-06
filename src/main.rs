@@ -44,7 +44,7 @@ fn main() {
 
 
     if config.engin.uci_protocol {
-        uci::UniversalChessInterface::run(config.clone());
+        return uci::UniversalChessInterface::run(config.clone());
     }
 
     if config.game.ia_play && config.game.ia_self {
