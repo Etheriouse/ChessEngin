@@ -3,7 +3,7 @@ width = 1600
 height = 900
 fps = 60
 
-[engin]
+[engine]
 depth = 3
 threads = 20
 # Minmax
