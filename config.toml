@@ -3,7 +3,7 @@ width = 1600
 height = 900
 fps = 60
 
-[engine]
+[engin]
 depth = 3
 threads = 20
 # Minmax
@@ -22,8 +22,8 @@ uci_protocol = false
 played = true
 f3 = true
 # need to be excusif
-ia_play = true
-ia_self = false
+ia_play = false
+ia_self = true
 
 ia_level = 4
 min = 40

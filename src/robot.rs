@@ -1,5 +1,5 @@
 use std::{
-    eprintln, println,
+    println,
     thread::{self, JoinHandle},
 };
 
@@ -89,30 +89,23 @@ impl Robot {
         handle
     }
 
-    pub fn search_depth(
-        &mut self,
-        depth: usize,
-        engine: &mut Engine,
-        camp: bool,
-        which: TypeSearch,
-    ) -> Option<Move> {
-        let mut best = None;
-        for i in 1..(depth + 1) {
-            let handler = self.search(i as u8, engine, camp, which);
-            match handler.join() {
-                Ok(b) => best = b,
-                Err(_) => eprintln!("error during search"),
-            }
-        }
-        best
-    }
-
-    pub fn search_nodes(&mut self, node: usize) {}
-
-    pub fn search_infinite(&mut self) {}
-
-    pub fn search_movetime(&mut self, time: usize) {}
-    pub fn search_wtime(&mut self, wtime: usize, btime: usize) {}
+    // pub fn search_depth(
+    //     &mut self,
+    //     depth: usize,
+    //     engine: &mut Engine,
+    //     camp: bool,
+    //     which: TypeSearch,
+    // ) -> Option<Move> {
+    //     let mut best = None;
+    //     for i in 1..(depth + 1) {
+    //         let handler = self.search(i as u8, engine, camp, which);
+    //         match handler.join() {
+    //             Ok(b) => best = b,
+    //             Err(_) => eprintln!("error during search"),
+    //         }
+    //     }
+    //     best
+    // }
 
     pub fn minmax(&mut self, depth: u8, engine: &mut Engine, camp: bool) -> Option<Move> {
         let mut best = None;

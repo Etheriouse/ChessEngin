@@ -1,11 +1,7 @@
 // all things about manipulation of board
 
 use core::fmt;
-use std::{
-    collections::HashMap,
-    hash::{DefaultHasher, Hash, Hasher},
-    vec, write,
-};
+use std::{hash::Hash, vec, write};
 
 use crate::chess::{Piece, Pos, SIZE, Type};
 
@@ -41,7 +37,7 @@ const START_BLACK_ROOK: i8 = 0;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Data {
     pub king: Pos,
-    pub _eat: HashMap<Piece, Pos>,
+    pub _eat: Vec<(Piece, Pos)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -346,7 +342,7 @@ pub struct UndoCtx {
     moved: Piece,
     halfmove_clock: u16, // if 100 -> match nulle (remi a 0 si joue pawn or capture sinon +1)
     halfmove: u16,
-    hash: u64,
+    // hash: u64,
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Hash)]
@@ -535,6 +531,15 @@ impl Engine {
 
         if let Some((pos, piece)) = ctx.eat {
             self.board[pos.index()] = Some(piece);
+
+            let captures = if ctx.moved.color {
+                &mut self.white._eat
+            } else {
+                &mut self.black._eat
+            };
+
+            let last = captures.pop();
+            debug_assert_eq!(last, Some((piece, pos)));
         }
 
         if ctx.moved.kind == Type::King && mv.from.i == mv.to.i && (mv.to.j - mv.from.j).abs() == 2
@@ -590,7 +595,7 @@ impl Engine {
             moved,
             halfmove_clock: self.halfmove_clock,
             halfmove: self.halfmove,
-            hash: self.current_hash,
+            // hash: self.current_hash,
         };
 
         self.current_hash ^= self.hash_state();
@@ -699,9 +704,16 @@ impl Engine {
 
         // if king moved > 1 => castle
 
-        if let Some((pos, _)) = capture {
+        if let Some((pos, piece)) = capture {
             self.set_hashed(pos.index(), None);
-            // self.board[pos.index()] = None;
+
+            let captures = if moved.color {
+                &mut self.white._eat
+            } else {
+                &mut self.black._eat
+            };
+
+            captures.push((piece, pos));
         }
 
         self.set_hashed(from, None);
@@ -852,27 +864,28 @@ impl Engine {
         }
     }
 
-    pub fn perft(&mut self, depth: u8, camp: bool) -> u64 {
-        if depth == 0 {
-            return 1;
-        }
+    
+    // pub fn perft(&mut self, depth: u8, camp: bool) -> u64 {
+    //     if depth == 0 {
+    //         return 1;
+    //     }
 
-        let moves = self.legal_moves(camp, false);
+    //     let moves = self.legal_moves(camp, false);
 
-        if depth == 1 {
-            return moves.len() as u64;
-        }
+    //     if depth == 1 {
+    //         return moves.len() as u64;
+    //     }
 
-        let mut nodes = 0;
+    //     let mut nodes = 0;
 
-        for mv in moves {
-            let ctx = self.do_mv(&mv);
-            nodes += self.perft(depth - 1, !camp);
-            self.undo_mv(&mv, ctx);
-        }
+    //     for mv in moves {
+    //         let ctx = self.do_mv(&mv);
+    //         nodes += self.perft(depth - 1, !camp);
+    //         self.undo_mv(&mv, ctx);
+    //     }
 
-        nodes
-    }
+    //     nodes
+    // }
 }
 
 /**
@@ -913,12 +926,12 @@ impl Engine {
             white: Data {
                 king: Pos::at("e1"),
                 // king: Pos::is(7, 3),
-                _eat: HashMap::new(),
+                _eat: Vec::new(),
             },
             black: Data {
                 king: Pos::at("e8"),
                 // king: Pos::is(0, 3),
-                _eat: HashMap::new(),
+                _eat: Vec::new(),
             },
             halfmove_clock: 0,
             halfmove: 0,
@@ -937,12 +950,12 @@ impl Engine {
             white: Data {
                 king: Pos::is(10, 10),
                 // king: Pos::is(7, 3),
-                _eat: HashMap::new(),
+                _eat: Vec::new(),
             },
             black: Data {
                 king: Pos::is(10, 10),
                 // king: Pos::is(0, 3),
-                _eat: HashMap::new(),
+                _eat: Vec::new(),
             },
             halfmove: 0,
             halfmove_clock: 0,
@@ -1000,12 +1013,12 @@ impl Engine {
         self.white = Data {
             king: Pos::at("e1"),
             // king: Pos::is(7, 3),
-            _eat: HashMap::new(),
+            _eat: Vec::new(),
         };
         self.black = Data {
             king: Pos::at("e8"),
             // king: Pos::is(0, 3),
-            _eat: HashMap::new(),
+            _eat: Vec::new(),
         };
         self.halfmove_clock = 0;
         self.halfmove = 0;
@@ -1079,7 +1092,7 @@ const fn generate_keys() -> [u64; 781] {
 
         let mut z = seed;
 
-        z = ( z^ (z >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
 
         z = (z ^ (z >> 27)).wrapping_mul(0x94D049BB133111EB);
 

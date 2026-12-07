@@ -8,20 +8,20 @@ pub struct Pos {
     pub j: i8,
 }
 
-#[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
+#[derive(Copy, Clone, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
 
 pub struct Piece {
     pub color: bool,
     pub kind: Type,
 }
 
-#[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
+#[derive(Copy, Clone, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
 pub enum Type {
+    King,
+    Queen,
     Rook,
     Knight,
     Bishop,
-    King,
-    Queen,
     Pawn,
 }
 

@@ -1,6 +1,7 @@
+// use std::collections::HashMap;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
-use std::{format, println, vec};
+use std::{format, vec};
 
 use sola_raylib::consts::TextureFilter;
 use sola_raylib::core::texture::RaylibTexture2D;
@@ -14,6 +15,7 @@ use sola_raylib::{
     texture::Texture2D,
 };
 
+use crate::chess::Piece;
 use crate::interface::ResultGame::{BlackMat, Stalemate, WhiteMat};
 use crate::robot::{GamePhase, TypeSearch};
 use crate::{
@@ -41,6 +43,10 @@ const SELECTED: Color = Color::new(172, 147, 112, 255);
 
 const LAST_MOVE_FROM: Color = Color::new(117, 138, 96, 255);
 const LAST_MOVE_TO: Color = Color::new(150, 156, 115, 255);
+
+const PRE_SELECTED: Color = Color::new(115, 78, 85, 255);
+const PRE_MOVE_FROM: Color = Color::new(135, 75, 80, 255);
+const PRE_MOVE_TO: Color = Color::new(175, 95, 100, 255);
 
 const CHECK: Color = Color::new(120, 72, 68, 255);
 const CHECKMATE: Color = Color::new(72, 30, 36, 255);
@@ -97,6 +103,11 @@ pub struct Window<'a> {
 
     select_cell: Option<Pos>,
     select_cell_move: Vec<Move>,
+
+    pre_select_cell: Option<Pos>,
+    pre_select_move: Option<Move>,
+    pre_possible_move: Vec<Move>,
+
     pub if_prom_in_select: bool,
     promotion: Option<Type>,
     to_prom: Option<Pos>,
@@ -167,6 +178,9 @@ impl<'a> Window<'a> {
             dyna_evaluation: 0.0f32,
             showed_eval: 0.0f32,
             result_game: None,
+            pre_select_cell: None,
+            pre_select_move: None,
+            pre_possible_move: vec![],
         }
     }
 
@@ -294,81 +308,26 @@ impl<'a> Window<'a> {
             }
         }
 
-        if self
-            .rl
-            .is_mouse_button_pressed(MouseButton::MOUSE_BUTTON_LEFT)
-            || self.promotion.is_some()
-        {
-            let mouse = self.rl.get_mouse_position();
+        if self.ia_play && !self.ia_vs_ia && self.who_play == self.chess.played {
+            if let Some(mv) = self.pre_select_move.take() {
+                self.play_if_legal(mv);
+            }
+        }
 
-            if self.if_prom_in_select {
-                let width_rect = (self.sprite_size * 4 + self.sprite_size / 2)
-                    + (self.sprite_size as f32 * 0.3f32) as i32;
-                let height_rect = self.sprite_size + self.sprite_size / 2;
+        self.handle_player_input();
 
-                let x = (self.width / 2) - (width_rect / 2);
-                let y = (self.height / 2) - (height_rect / 2);
-
-                let j = ((mouse.x - (x as f32 + self.sprite_size as f32 * 0.25f32))
-                    / (1.05f32 * self.sprite_size as f32)) as i8;
-                let i = ((mouse.y - y as f32 + self.sprite_size as f32 * 0.25f32)
-                    / (1.05f32 * self.sprite_size as f32)) as i8;
-
-                println!("{} {}", i, j);
-
-                if i == 0 && j >= 0 && j < 4 {
-                    self.promotion = Some(POSSIBLE_PROMOTION[j as usize]);
-                    self.if_prom_in_select = false;
+        if self.who_play == self.chess.played {
+            if let Some(mv) = self.pre_select_move {
+                self.to_prom = None;
+                self.promotion = None;
+                if self.pre_possible_move.contains(&mv) {
+                    self.chess.mv(&mv, self.who_play, true);
+                    self.who_play = !self.who_play;
+                    self.last_mv = Some(mv);
                 }
-            } else {
-                let j = ((mouse.x - self.xstart_chess as f32) / (self.sprite_size as f32)) as i8;
-                let i = ((mouse.y - self.ystart_chess as f32) / (self.sprite_size as f32)) as i8;
-
-                let look = Pos::is(i, j);
-
-                if let Some(from) = self.select_cell {
-                    if self
-                        .chess
-                        .get(&from)
-                        .is_some_and(|p| p.kind == Type::Pawn && p.color == self.who_play)
-                        && (look.i == 0 || look.i == SIZE - 1)
-                        && self
-                            .select_cell_move
-                            .iter()
-                            .filter(|a| a.to == look)
-                            .count()
-                            > 0
-                    {
-                        self.if_prom_in_select = true;
-                        self.to_prom = Some(look);
-                        return;
-                        // do selection for promotion
-                    }
-
-                    let mv = Move {
-                        from,
-                        to: match self.to_prom {
-                            Some(to) => to,
-                            None => look,
-                        },
-                        prom: self.promotion,
-                    };
-                    self.to_prom = None;
-                    self.promotion = None;
-                    if self.select_cell_move.contains(&mv) {
-                        self.chess.mv(&mv, self.who_play, true);
-                        self.who_play = !self.who_play;
-                        self.last_mv = Some(mv);
-                    }
-                    self.select_cell = None;
-                } else {
-                    if let Some(p) = self.chess.get(&look) {
-                        if self.who_play == p.color {
-                            self.select_cell_move = self.chess.moves(&look, false);
-                            self.select_cell = Some(look);
-                        }
-                    }
-                }
+                self.pre_select_move = None;
+                self.pre_select_cell = None;
+                self.who_play = !self.who_play;
             }
         }
 
@@ -429,6 +388,9 @@ impl<'a> Window<'a> {
         self.dyna_evaluation = 0.0f32;
         self.showed_eval = 0.0f32;
         self.result_game = None;
+        self.pre_select_cell = None;
+        self.pre_select_move = None;
+        self.last_mv = None;
     }
 
     pub fn round(value: f32, decimals: u32) -> f32 {
@@ -459,12 +421,28 @@ impl<'a> Window<'a> {
                 let x = (j as i32 * self.sprite_size) + self.xstart_chess;
                 let y = (i as i32 * self.sprite_size) + self.ystart_chess;
 
-                let color_cell = Self::what_color_is_the_cell(
-                    &look,
-                    &self.select_cell,
-                    &self.last_mv,
-                    &mut *self.chess,
-                );
+                let color_cell = if self.pre_select_cell.is_some_and(|p| p == look) {
+                    PRE_SELECTED
+                } else if self
+                    .pre_select_move
+                    .as_ref()
+                    .is_some_and(|mv| mv.from == look)
+                {
+                    PRE_MOVE_FROM
+                } else if self
+                    .pre_select_move
+                    .as_ref()
+                    .is_some_and(|mv| mv.to == look)
+                {
+                    PRE_MOVE_TO
+                } else {
+                    Self::what_color_is_the_cell(
+                        &look,
+                        &self.select_cell,
+                        &self.last_mv,
+                        &mut *self.chess,
+                    )
+                };
 
                 buffer.draw_rectangle(x, y, self.sprite_size, self.sprite_size, color_cell);
 
@@ -543,7 +521,13 @@ impl<'a> Window<'a> {
             );
             buffer.draw_rectangle(x, y, width_rect, height_rect, BACKGROUND_PROMOTION);
 
-            let tint_piece = if self.who_play {
+            let player_color = if self.ia_play {
+                self.chess.played
+            } else {
+                self.who_play
+            };
+
+            let tint_piece = if player_color {
                 WHITE_PIECE
             } else {
                 BLACK_PIECE
@@ -691,7 +675,7 @@ impl<'a> Window<'a> {
         }
 
         let font_ss = (font_s as f32 * 0.50) as i32;
-        let x = (self.width as f32 * 0.82) as i32;
+        let x = (self.width as f32 * 0.85) as i32;
         let spacing = font_ss * 3;
         let spacing_ = font_ss * 2;
 
@@ -705,6 +689,80 @@ impl<'a> Window<'a> {
             // Coup des Noirs, s'il existe
             if let Some(mv) = moves.get(1) {
                 buffer.draw_text(mv, x + spacing_ + spacing, y, font_ss, TEXT_SECONDARY);
+            }
+        }
+
+        // draw eating piece
+        let mut black: Vec<&Piece> = self
+            .chess
+            .black
+            ._eat
+            .iter()
+            .map(|(piece, _)| piece)
+            .collect();
+
+        let mut white: Vec<&Piece> = self
+            .chess
+            .white
+            ._eat
+            .iter()
+            .map(|(piece, _)| piece)
+            .collect();
+
+        black.sort_unstable_by_key(|p| p.kind);
+        white.sort_unstable_by_key(|p| p.kind);
+
+        let spacing = self.sprite_size as f32 * 0.2;
+
+        let x = self.xstart_chess as f32 + self.sprite_size as f32 * 8.2;
+
+        let groups = [
+            (black, self.height as f32 * 0.1),
+            (white, self.height as f32 * 0.8),
+        ];
+
+        let group_spacing = spacing * 0.90;
+
+        for (pieces, y) in groups {
+            let mut offset = 0.0;
+            let mut last_kind: Option<Type> = None;
+
+            for piece in pieces {
+                if last_kind.is_some_and(|kind| kind != piece.kind) {
+                    offset += group_spacing;
+                }
+
+                let texture = match piece.kind {
+                    Type::King => &self.textures[0],
+                    Type::Queen => &self.textures[1],
+                    Type::Rook => &self.textures[2],
+                    Type::Bishop => &self.textures[3],
+                    Type::Knight => &self.textures[4],
+                    Type::Pawn => &self.textures[5],
+                };
+
+                let color = if piece.color {
+                    WHITE_PIECE
+                } else {
+                    BLACK_PIECE
+                };
+
+                buffer.draw_texture_pro(
+                    texture,
+                    Rectangle::new(0.0, 0.0, texture_size as f32, texture_size as f32),
+                    Rectangle::new(
+                        x + offset,
+                        y,
+                        self.sprite_size as f32 * 0.6,
+                        self.sprite_size as f32 * 0.6,
+                    ),
+                    Vector2::zero(),
+                    0.0f32,
+                    color,
+                );
+
+                offset += spacing;
+                last_kind = Some(piece.kind);
             }
         }
     }
@@ -761,5 +819,203 @@ impl<'a> Window<'a> {
         } else {
             DARK
         }
+    }
+
+    fn play_if_legal(&mut self, mv: Move) -> bool {
+        if !self
+            .chess
+            .get(&mv.from)
+            .is_some_and(|p| p.color == self.who_play)
+        {
+            return false;
+        }
+
+        let legal_moves = self.chess.moves(&mv.from, false);
+
+        if !legal_moves.contains(&mv) {
+            return false;
+        }
+
+        self.chess.mv(&mv, self.who_play, true);
+        self.last_mv = Some(mv);
+        self.who_play = !self.who_play;
+
+        true
+    }
+
+    fn submit_player_move(&mut self, mv: Move) {
+        self.select_cell = None;
+        self.select_cell_move.clear();
+
+        self.pre_select_cell = None;
+        self.pre_select_move = None;
+
+        self.if_prom_in_select = false;
+        self.to_prom = None;
+
+        if self.ia_play && self.who_play != self.chess.played {
+            self.pre_select_move = Some(mv);
+        } else {
+            self.play_if_legal(mv);
+        }
+    }
+
+    fn handle_player_input(&mut self) {
+        if self.ia_vs_ia {
+            return;
+        }
+
+        if self
+            .rl
+            .is_mouse_button_pressed(MouseButton::MOUSE_BUTTON_RIGHT)
+        {
+            self.pre_select_cell = None;
+            self.pre_select_move = None;
+
+            self.select_cell = None;
+            self.select_cell_move.clear();
+
+            self.if_prom_in_select = false;
+            self.to_prom = None;
+
+            return;
+        }
+
+        let premove = self.ia_play && self.who_play != self.chess.played;
+
+        let player_color = if self.ia_play {
+            self.chess.played
+        } else {
+            self.who_play
+        };
+
+        if !premove && !self.if_prom_in_select {
+            if let Some(from) = self.pre_select_cell.take() {
+                if self
+                    .chess
+                    .get(&from)
+                    .is_some_and(|p| p.color == player_color)
+                {
+                    self.select_cell = Some(from);
+                    self.select_cell_move = self.chess.moves(&from, false);
+                }
+            }
+        }
+
+        if !self
+            .rl
+            .is_mouse_button_pressed(MouseButton::MOUSE_BUTTON_LEFT)
+        {
+            return;
+        }
+
+        let mouse = self.rl.get_mouse_position();
+
+        if self.sprite_size <= 0 {
+            return;
+        }
+
+        let size = self.sprite_size as f32;
+
+        if self.if_prom_in_select {
+            let width_rect = (self.sprite_size * 4 + self.sprite_size / 2) + (size * 0.3) as i32;
+
+            let height_rect = self.sprite_size + self.sprite_size / 2;
+
+            let x = (self.width / 2) - (width_rect / 2);
+            let y = (self.height / 2) - (height_rect / 2);
+
+            for j in 0..4 {
+                let px = x as f32 + size * 0.25 + j as f32 * size * 1.1;
+
+                let py = y as f32 + size * 0.25;
+
+                if mouse.x >= px && mouse.x < px + size && mouse.y >= py && mouse.y < py + size {
+                    let from = self.pre_select_cell.or(self.select_cell);
+
+                    if let (Some(from), Some(to)) = (from, self.to_prom) {
+                        let mv = Move {
+                            from,
+                            to,
+                            prom: Some(POSSIBLE_PROMOTION[j]),
+                        };
+
+                        self.submit_player_move(mv);
+                    }
+
+                    return;
+                }
+            }
+
+            return;
+        }
+
+        let x = mouse.x - self.xstart_chess as f32;
+        let y = mouse.y - self.ystart_chess as f32;
+
+        let board_size = size * SIZE as f32;
+
+        if x < 0.0 || y < 0.0 || x >= board_size || y >= board_size {
+            return;
+        }
+
+        let i = (y / size) as i8;
+        let j = (x / size) as i8;
+
+        let look = Pos::is(i, j);
+
+        let own_piece = self
+            .chess
+            .get(&look)
+            .is_some_and(|p| p.color == player_color);
+
+        if own_piece {
+            if premove {
+                self.pre_select_move = None;
+                self.pre_select_cell = Some(look);
+            } else {
+                self.select_cell = Some(look);
+                self.select_cell_move = self.chess.moves(&look, false);
+            }
+
+            return;
+        }
+
+        let from = if premove {
+            self.pre_select_cell
+        } else {
+            self.select_cell
+        };
+
+        let Some(from) = from else {
+            return;
+        };
+
+        if !premove && !self.select_cell_move.iter().any(|mv| mv.to == look) {
+            self.select_cell = None;
+            self.select_cell_move.clear();
+
+            return;
+        }
+
+        let promotion_rank = if player_color { 0 } else { SIZE - 1 };
+
+        let needs_promotion =
+            self.chess.get(&from).is_some_and(|p| p.kind == Type::Pawn) && look.i == promotion_rank;
+
+        if needs_promotion {
+            self.if_prom_in_select = true;
+            self.to_prom = Some(look);
+
+            return;
+        }
+
+        let mv = Move {
+            from,
+            to: look,
+            prom: None,
+        };
+
+        self.submit_player_move(mv);
     }
 }
