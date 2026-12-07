@@ -6,12 +6,12 @@ use std::{
 
 use crate::{
     chess::{Piece, Pos, Type},
-    engin::Engin,
+    engine::Engine,
     robot::Robot,
 };
 
 pub fn evalutate(time_loop: u64) {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     let mut ia = Robot::level(4, 6); // level of evaluate function
     kiwipete(&mut chess);
     println!("try: {}", time_loop);
@@ -38,7 +38,7 @@ pub fn evalutate(time_loop: u64) {
 }
 
 pub fn search(depth: u8, time_loop: u64, not_minmax: bool) {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     let mut ia = Robot::level(4, 6); // level of evaluate function
     kiwipete(&mut chess);
 
@@ -80,7 +80,7 @@ pub fn mean_time<F: FnMut() -> u64>(time_loop: u64, mut f: F) -> (Duration, u64)
     return ((res).div_f32(time_loop as f32), nodes / time_loop as u64); // la somme de tout les elemen du vector
 }
 
-pub fn kiwipete(chess: &mut Engin) {
+pub fn kiwipete(chess: &mut Engine) {
     // Rangée 8
     chess._set(Piece::new(false, Type::Rook), &Pos::at("a8"));
     chess._set(Piece::new(false, Type::King), &Pos::at("e8"));

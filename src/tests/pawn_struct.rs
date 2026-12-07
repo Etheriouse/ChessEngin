@@ -5,8 +5,8 @@ use crate::{robot::Robot};
 // UTILITAIRES
 // ============================================================
 
-fn empty_with_kings() -> Engin {
-    let mut chess = Engin::_empty(true);
+fn empty_with_kings() -> Engine {
+    let mut chess = Engine::_empty(true);
 
     chess._set(Piece::new(true, Type::King), &Pos::at("h1"));
     chess._set(Piece::new(false, Type::King), &Pos::at("a8"));
@@ -17,12 +17,12 @@ fn empty_with_kings() -> Engin {
     chess
 }
 
-fn pawn(chess: &mut Engin, white: bool, pos: &str) {
+fn pawn(chess: &mut Engine, white: bool, pos: &str) {
     chess._set(Piece::new(white, Type::Pawn), &Pos::at(pos));
 }
 
 // À ADAPTER : remplacer par l'appel à ton evaluate_v2().
-fn eval(chess: &Engin, camp: bool) -> f32 {
+fn eval(chess: &Engine, camp: bool) -> f32 {
     let robot = Robot::new();
     return robot.evaluate_v3(chess, camp);
 }

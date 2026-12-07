@@ -3,7 +3,7 @@
 // true = blancs ; false = noirs.
 //
 // IMPORTANT : les positions sont volontairement construites avec deux rois.
-// Le helper synchronise les cases de roi utilisees par Engin::check().
+// Le helper synchronise les cases de roi utilisees par Engine::check().
 // Ces tests utilisent des positions classiques (pas de roque ni de prise en passant).
 
 use super::*;
@@ -12,12 +12,12 @@ use super::*;
 // HELPERS
 // ============================================================
 
-fn put(chess: &mut Engin, white: bool, kind: Type, square: &str) {
+fn put(chess: &mut Engine, white: bool, kind: Type, square: &str) {
     chess._set(Piece::new(white, kind), &Pos::at(square));
 }
 
-fn position(white_king: &str, black_king: &str) -> Engin {
-    let mut chess = Engin::_empty(true);
+fn position(white_king: &str, black_king: &str) -> Engine {
+    let mut chess = Engine::_empty(true);
     put(&mut chess, true, Type::King, white_king);
     put(&mut chess, false, Type::King, black_king);
 

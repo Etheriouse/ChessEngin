@@ -5,14 +5,14 @@ use super::*;
 // FONCTIONS UTILITAIRES
 // ============================================================
 
-fn knight(chess: &mut Engin, white: bool, square: &str) {
+fn knight(chess: &mut Engine, white: bool, square: &str) {
     chess._set(
         Piece::new(white, Type::Knight),
         &Pos::at(square),
     );
 }
 
-fn pawn(chess: &mut Engin, white: bool, square: &str) {
+fn pawn(chess: &mut Engine, white: bool, square: &str) {
     chess._set(
         Piece::new(white, Type::Pawn),
         &Pos::at(square),
@@ -20,7 +20,7 @@ fn pawn(chess: &mut Engin, white: bool, square: &str) {
 }
 
 
-fn piece(chess: &mut Engin, white: bool, kind: Type, square: &str) {
+fn piece(chess: &mut Engine, white: bool, kind: Type, square: &str) {
     chess._set(Piece::new(white, kind), &Pos::at(square));
 }
 
@@ -30,7 +30,7 @@ fn piece(chess: &mut Engin, white: bool, kind: Type, square: &str) {
 
 #[test]
 fn initial_white_knights() {
-    let mut chess = Engin::classic(true);
+    let mut chess = Engine::classic(true);
 
     assert_moves(&mut chess, "b1", &["a3", "c3"]);
     assert_moves(&mut chess, "g1", &["f3", "h3"]);
@@ -38,7 +38,7 @@ fn initial_white_knights() {
 
 #[test]
 fn initial_black_knights() {
-    let mut chess = Engin::classic(true);
+    let mut chess = Engine::classic(true);
 
     assert_moves(&mut chess, "b8", &["a6", "c6"]);
     assert_moves(&mut chess, "g8", &["f6", "h6"]);
@@ -50,7 +50,7 @@ fn initial_black_knights() {
 
 #[test]
 fn white_knight_center() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     knight(&mut chess, true, "d4");
 
     assert_moves(
@@ -67,7 +67,7 @@ fn white_knight_center() {
 
 #[test]
 fn black_knight_center() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     knight(&mut chess, false, "d4");
 
     assert_moves(
@@ -84,7 +84,7 @@ fn black_knight_center() {
 
 #[test]
 fn knight_e5_eight_moves() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     knight(&mut chess, true, "e5");
 
     assert_moves(
@@ -105,7 +105,7 @@ fn knight_e5_eight_moves() {
 
 #[test]
 fn knight_a1() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     knight(&mut chess, true, "a1");
 
     assert_moves(&mut chess, "a1", &["b3", "c2"]);
@@ -113,7 +113,7 @@ fn knight_a1() {
 
 #[test]
 fn knight_h1() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     knight(&mut chess, true, "h1");
 
     assert_moves(&mut chess, "h1", &["f2", "g3"]);
@@ -121,7 +121,7 @@ fn knight_h1() {
 
 #[test]
 fn knight_a8() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     knight(&mut chess, true, "a8");
 
     assert_moves(&mut chess, "a8", &["b6", "c7"]);
@@ -129,7 +129,7 @@ fn knight_a8() {
 
 #[test]
 fn knight_h8() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     knight(&mut chess, true, "h8");
 
     assert_moves(&mut chess, "h8", &["f7", "g6"]);
@@ -141,7 +141,7 @@ fn knight_h8() {
 
 #[test]
 fn knight_a4() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     knight(&mut chess, true, "a4");
 
     assert_moves(&mut chess, "a4", &["b2", "b6", "c3", "c5"]);
@@ -149,7 +149,7 @@ fn knight_a4() {
 
 #[test]
 fn knight_h4() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     knight(&mut chess, true, "h4");
 
     assert_moves(&mut chess, "h4", &["f3", "f5", "g2", "g6"]);
@@ -157,7 +157,7 @@ fn knight_h4() {
 
 #[test]
 fn knight_d1() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     knight(&mut chess, true, "d1");
 
     assert_moves(&mut chess, "d1", &["b2", "c3", "e3", "f2"]);
@@ -165,7 +165,7 @@ fn knight_d1() {
 
 #[test]
 fn knight_d8() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     knight(&mut chess, true, "d8");
 
     assert_moves(&mut chess, "d8", &["b7", "c6", "e6", "f7"]);
@@ -177,7 +177,7 @@ fn knight_d8() {
 
 #[test]
 fn knight_b1() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     knight(&mut chess, true, "b1");
 
     assert_moves(&mut chess, "b1", &["a3", "c3", "d2"]);
@@ -185,7 +185,7 @@ fn knight_b1() {
 
 #[test]
 fn knight_g1() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     knight(&mut chess, true, "g1");
 
     assert_moves(&mut chess, "g1", &["e2", "f3", "h3"]);
@@ -193,7 +193,7 @@ fn knight_g1() {
 
 #[test]
 fn knight_b8() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     knight(&mut chess, true, "b8");
 
     assert_moves(&mut chess, "b8", &["a6", "c6", "d7"]);
@@ -201,7 +201,7 @@ fn knight_b8() {
 
 #[test]
 fn knight_g8() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     knight(&mut chess, true, "g8");
 
     assert_moves(&mut chess, "g8", &["e7", "f6", "h6"]);
@@ -213,7 +213,7 @@ fn knight_g8() {
 
 #[test]
 fn white_knight_capture_one_enemy() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     knight(&mut chess, true, "d4");
     pawn(&mut chess, false, "f5");
 
@@ -229,7 +229,7 @@ fn white_knight_capture_one_enemy() {
 
 #[test]
 fn black_knight_capture_one_enemy() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     knight(&mut chess, false, "d4");
     pawn(&mut chess, true, "f5");
 
@@ -245,7 +245,7 @@ fn black_knight_capture_one_enemy() {
 
 #[test]
 fn white_knight_surrounded_by_enemies() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
 
     piece(&mut chess, true, Type::King, "h1");
     piece(&mut chess, false, Type::King, "h8");
@@ -274,7 +274,7 @@ fn white_knight_surrounded_by_enemies() {
 
 #[test]
 fn knight_cannot_capture_ally() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     knight(&mut chess, true, "d4");
     pawn(&mut chess, true, "f5");
 
@@ -290,7 +290,7 @@ fn knight_cannot_capture_ally() {
 
 #[test]
 fn black_knight_cannot_capture_ally() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     knight(&mut chess, false, "d4");
     pawn(&mut chess, false, "f5");
 
@@ -306,7 +306,7 @@ fn black_knight_cannot_capture_ally() {
 
 #[test]
 fn knight_surrounded_by_allies() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     knight(&mut chess, true, "d4");
 
     for square in [
@@ -321,7 +321,7 @@ fn knight_surrounded_by_allies() {
 
 #[test]
 fn knight_mixed_allies_and_enemies() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     knight(&mut chess, true, "d4");
 
     pawn(&mut chess, true, "b3");
@@ -342,7 +342,7 @@ fn knight_mixed_allies_and_enemies() {
 
 #[test]
 fn knight_jumps_over_allies() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     knight(&mut chess, true, "d4");
 
     for square in [
@@ -365,7 +365,7 @@ fn knight_jumps_over_allies() {
 
 #[test]
 fn knight_jumps_over_enemies() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     knight(&mut chess, true, "d4");
 
     for square in [
@@ -392,7 +392,7 @@ fn knight_jumps_over_enemies() {
 
 #[test]
 fn knight_only_one_available_move() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     knight(&mut chess, true, "a1");
     pawn(&mut chess, true, "b3");
 
@@ -401,7 +401,7 @@ fn knight_only_one_available_move() {
 
 #[test]
 fn knight_no_available_moves_in_corner() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     knight(&mut chess, true, "a1");
     pawn(&mut chess, true, "b3");
     pawn(&mut chess, true, "c2");
@@ -411,7 +411,7 @@ fn knight_no_available_moves_in_corner() {
 
 #[test]
 fn knight_can_capture_with_other_moves_blocked() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     knight(&mut chess, true, "a1");
     pawn(&mut chess, true, "b3");
     pawn(&mut chess, false, "c2");
@@ -425,10 +425,10 @@ fn knight_can_capture_with_other_moves_blocked() {
 
 #[test]
 fn knight_same_moves_for_both_colors() {
-    let mut white = Engin::_empty(true);
+    let mut white = Engine::_empty(true);
     knight(&mut white, true, "e4");
 
-    let mut black = Engin::_empty(true);
+    let mut black = Engine::_empty(true);
     knight(&mut black, false, "e4");
 
     let white_moves = white.moves(&Pos::at("e4"), false);

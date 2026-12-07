@@ -8,18 +8,18 @@ use super::*;
 // FONCTIONS UTILITAIRES
 // ============================================================
 
-fn pawn(chess: &mut Engin, white: bool, square: &str) {
+fn pawn(chess: &mut Engine, white: bool, square: &str) {
     chess._set(Piece::new(white, Type::Pawn), &Pos::at(square));
 }
 
-fn knight(chess: &mut Engin, white: bool, square: &str) {
+fn knight(chess: &mut Engine, white: bool, square: &str) {
     chess._set(Piece::new(white, Type::Knight), &Pos::at(square));
 }
 
 // Pour tester moves(), il faut que la position du roi du camp testé soit valide.
 // Rois éloignés des pions testés pour ne pas restreindre les coups attendus.
-fn empty_with_kings() -> Engin {
-    let mut chess = Engin::_empty(true);
+fn empty_with_kings() -> Engine {
+    let mut chess = Engine::_empty(true);
     chess._set(Piece::new(true, Type::King), &Pos::at("h1"));
     chess._set(Piece::new(false, Type::King), &Pos::at("a8"));
     // On synchronise explicitement les positions suivies par check().
@@ -29,7 +29,7 @@ fn empty_with_kings() -> Engin {
 }
 
 // Pour les coups ordinaires : une destination correspond à un seul Move.
-fn assert_pawn_moves(chess: &mut Engin, from: &str, expected: &[&str]) {
+fn assert_pawn_moves(chess: &mut Engine, from: &str, expected: &[&str]) {
     let moves = chess.moves(&Pos::at(from), false);
 
     assert_eq!(
@@ -47,7 +47,7 @@ fn assert_pawn_moves(chess: &mut Engin, from: &str, expected: &[&str]) {
 }
 
 // Pour chaque case de promotion, il doit y avoir exactement 4 Move : Q, R, B, N.
-fn assert_promotions(chess: &mut Engin, from: &str, destinations: &[&str]) {
+fn assert_promotions(chess: &mut Engine, from: &str, destinations: &[&str]) {
     let moves = chess.moves(&Pos::at(from), false);
     assert_eq!(
         moves.len(),
@@ -75,7 +75,7 @@ fn assert_promotions(chess: &mut Engin, from: &str, destinations: &[&str]) {
 
 #[test]
 fn initial_pawns() {
-    let mut chess = Engin::classic(true);
+    let mut chess = Engine::classic(true);
 
     for j in 0..SIZE {
         let white_moves = chess.moves(&Pos::is(6, j), false);

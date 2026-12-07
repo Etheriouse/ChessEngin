@@ -6,7 +6,7 @@ use super::*;
 // FONCTIONS UTILITAIRES
 // ============================================================
 
-fn king(chess: &mut Engin, white: bool, square: &str) {
+fn king(chess: &mut Engine, white: bool, square: &str) {
     let pos = Pos::at(square);
     chess._set(Piece::new(white, Type::King), &pos);
     if white {
@@ -16,28 +16,28 @@ fn king(chess: &mut Engin, white: bool, square: &str) {
     }
 }
 
-fn rook(chess: &mut Engin, white: bool, square: &str) {
+fn rook(chess: &mut Engine, white: bool, square: &str) {
     chess._set(Piece::new(white, Type::Rook), &Pos::at(square));
 }
 
-fn bishop(chess: &mut Engin, white: bool, square: &str) {
+fn bishop(chess: &mut Engine, white: bool, square: &str) {
     chess._set(Piece::new(white, Type::Bishop), &Pos::at(square));
 }
 
-fn knight(chess: &mut Engin, white: bool, square: &str) {
+fn knight(chess: &mut Engine, white: bool, square: &str) {
     chess._set(Piece::new(white, Type::Knight), &Pos::at(square));
 }
 
-fn pawn(chess: &mut Engin, white: bool, square: &str) {
+fn pawn(chess: &mut Engine, white: bool, square: &str) {
     chess._set(Piece::new(white, Type::Pawn), &Pos::at(square));
 }
 
-fn queen(chess: &mut Engin, white: bool, square: &str) {
+fn queen(chess: &mut Engine, white: bool, square: &str) {
     chess._set(Piece::new(white, Type::Queen), &Pos::at(square));
 }
 
-fn empty_with_kings(white: &str, black: &str) -> Engin {
-    let mut chess = Engin::_empty(true);
+fn empty_with_kings(white: &str, black: &str) -> Engine {
+    let mut chess = Engine::_empty(true);
     // Désactive les roques pour ne tester que les mouvements ordinaires.
     chess.castle_rule = [false; 4];
     king(&mut chess, true, white);
@@ -45,7 +45,7 @@ fn empty_with_kings(white: &str, black: &str) -> Engin {
     chess
 }
 
-fn assert_king_moves(chess: &mut Engin, from: &str, expected: &[&str]) {
+fn assert_king_moves(chess: &mut Engine, from: &str, expected: &[&str]) {
     let moves = chess.moves(&Pos::at(from), false);
 
     assert_eq!(

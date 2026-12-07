@@ -5,14 +5,14 @@ use super::*;
 // FONCTIONS UTILITAIRES
 // ============================================================
 
-fn bishop(chess: &mut Engin, white: bool, square: &str) {
+fn bishop(chess: &mut Engine, white: bool, square: &str) {
     chess._set(
         Piece::new(white, Type::Bishop),
         &Pos::at(square),
     );
 }
 
-fn pawn(chess: &mut Engin, white: bool, square: &str) {
+fn pawn(chess: &mut Engine, white: bool, square: &str) {
     chess._set(
         Piece::new(white, Type::Pawn),
         &Pos::at(square),
@@ -25,7 +25,7 @@ fn pawn(chess: &mut Engin, white: bool, square: &str) {
 
 #[test]
 fn initial_white_bishops() {
-    let mut chess = Engin::classic(true);
+    let mut chess = Engine::classic(true);
 
     assert_moves(&mut chess, "c1", &[]);
     assert_moves(&mut chess, "f1", &[]);
@@ -33,7 +33,7 @@ fn initial_white_bishops() {
 
 #[test]
 fn initial_black_bishops() {
-    let mut chess = Engin::classic(true);
+    let mut chess = Engine::classic(true);
 
     assert_moves(&mut chess, "c8", &[]);
     assert_moves(&mut chess, "f8", &[]);
@@ -45,7 +45,7 @@ fn initial_black_bishops() {
 
 #[test]
 fn white_bishop_center() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     bishop(&mut chess, true, "d4");
 
     assert_moves(
@@ -62,7 +62,7 @@ fn white_bishop_center() {
 
 #[test]
 fn black_bishop_center() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     bishop(&mut chess, false, "d4");
 
     assert_moves(
@@ -79,7 +79,7 @@ fn black_bishop_center() {
 
 #[test]
 fn bishop_e5() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     bishop(&mut chess, true, "e5");
 
     assert_moves(
@@ -100,7 +100,7 @@ fn bishop_e5() {
 
 #[test]
 fn bishop_a1() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     bishop(&mut chess, true, "a1");
 
     assert_moves(
@@ -112,7 +112,7 @@ fn bishop_a1() {
 
 #[test]
 fn bishop_h1() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     bishop(&mut chess, true, "h1");
 
     assert_moves(
@@ -124,7 +124,7 @@ fn bishop_h1() {
 
 #[test]
 fn bishop_a8() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     bishop(&mut chess, true, "a8");
 
     assert_moves(
@@ -136,7 +136,7 @@ fn bishop_a8() {
 
 #[test]
 fn bishop_h8() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     bishop(&mut chess, true, "h8");
 
     assert_moves(
@@ -152,7 +152,7 @@ fn bishop_h8() {
 
 #[test]
 fn bishop_a4() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     bishop(&mut chess, true, "a4");
 
     assert_moves(
@@ -167,7 +167,7 @@ fn bishop_a4() {
 
 #[test]
 fn bishop_h4() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     bishop(&mut chess, true, "h4");
 
     assert_moves(
@@ -182,7 +182,7 @@ fn bishop_h4() {
 
 #[test]
 fn bishop_d1() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     bishop(&mut chess, true, "d1");
 
     assert_moves(
@@ -197,7 +197,7 @@ fn bishop_d1() {
 
 #[test]
 fn bishop_d8() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     bishop(&mut chess, true, "d8");
 
     assert_moves(
@@ -216,7 +216,7 @@ fn bishop_d8() {
 
 #[test]
 fn bishop_blocked_up_right_by_ally() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     bishop(&mut chess, true, "d4");
     pawn(&mut chess, true, "f6");
 
@@ -234,7 +234,7 @@ fn bishop_blocked_up_right_by_ally() {
 
 #[test]
 fn bishop_blocked_up_left_by_ally() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     bishop(&mut chess, true, "d4");
     pawn(&mut chess, true, "b6");
 
@@ -252,7 +252,7 @@ fn bishop_blocked_up_left_by_ally() {
 
 #[test]
 fn bishop_blocked_down_right_by_ally() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     bishop(&mut chess, true, "d4");
     pawn(&mut chess, true, "f2");
 
@@ -270,7 +270,7 @@ fn bishop_blocked_down_right_by_ally() {
 
 #[test]
 fn bishop_blocked_down_left_by_ally() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     bishop(&mut chess, true, "d4");
     pawn(&mut chess, true, "b2");
 
@@ -288,7 +288,7 @@ fn bishop_blocked_down_left_by_ally() {
 
 #[test]
 fn bishop_surrounded_by_allies() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     bishop(&mut chess, true, "d4");
 
     for square in ["c3", "c5", "e3", "e5"] {
@@ -304,7 +304,7 @@ fn bishop_surrounded_by_allies() {
 
 #[test]
 fn bishop_capture_up_right() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     bishop(&mut chess, true, "d4");
     pawn(&mut chess, false, "f6");
 
@@ -322,7 +322,7 @@ fn bishop_capture_up_right() {
 
 #[test]
 fn bishop_capture_up_left() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     bishop(&mut chess, true, "d4");
     pawn(&mut chess, false, "b6");
 
@@ -340,7 +340,7 @@ fn bishop_capture_up_left() {
 
 #[test]
 fn bishop_capture_down_right() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     bishop(&mut chess, true, "d4");
     pawn(&mut chess, false, "f2");
 
@@ -358,7 +358,7 @@ fn bishop_capture_down_right() {
 
 #[test]
 fn bishop_capture_down_left() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     bishop(&mut chess, true, "d4");
     pawn(&mut chess, false, "b2");
 
@@ -376,7 +376,7 @@ fn bishop_capture_down_left() {
 
 #[test]
 fn bishop_surrounded_by_enemies() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     bishop(&mut chess, true, "d4");
 
     for square in ["c3", "c5", "e3", "e5"] {
@@ -392,7 +392,7 @@ fn bishop_surrounded_by_enemies() {
 
 #[test]
 fn bishop_multiple_allied_obstacles() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     bishop(&mut chess, true, "d4");
 
     for square in ["b2", "b6", "f2", "f6"] {
@@ -408,7 +408,7 @@ fn bishop_multiple_allied_obstacles() {
 
 #[test]
 fn bishop_multiple_enemy_obstacles() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     bishop(&mut chess, true, "d4");
 
     for square in ["b2", "b6", "f2", "f6"] {
@@ -429,7 +429,7 @@ fn bishop_multiple_enemy_obstacles() {
 
 #[test]
 fn bishop_mixed_obstacles() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     bishop(&mut chess, true, "d4");
 
     pawn(&mut chess, true, "b2");
@@ -455,7 +455,7 @@ fn bishop_mixed_obstacles() {
 
 #[test]
 fn bishop_cannot_jump_over_ally() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     bishop(&mut chess, true, "d4");
     pawn(&mut chess, true, "e5");
     pawn(&mut chess, false, "g7");
@@ -473,7 +473,7 @@ fn bishop_cannot_jump_over_ally() {
 
 #[test]
 fn bishop_cannot_jump_over_enemy() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     bishop(&mut chess, true, "d4");
     pawn(&mut chess, false, "e5");
     pawn(&mut chess, false, "g7");
@@ -492,7 +492,7 @@ fn bishop_cannot_jump_over_enemy() {
 
 #[test]
 fn bishop_cannot_capture_piece_behind_enemy() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     bishop(&mut chess, true, "d4");
     pawn(&mut chess, false, "f6");
     pawn(&mut chess, false, "h8");
@@ -515,7 +515,7 @@ fn bishop_cannot_capture_piece_behind_enemy() {
 
 #[test]
 fn bishop_stays_on_same_square_color() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     bishop(&mut chess, true, "d4");
 
     let moves = chess.moves(&Pos::at("d4"), false);
@@ -538,10 +538,10 @@ fn bishop_stays_on_same_square_color() {
 
 #[test]
 fn bishop_same_moves_for_both_colors() {
-    let mut white = Engin::_empty(true);
+    let mut white = Engine::_empty(true);
     bishop(&mut white, true, "e4");
 
-    let mut black = Engin::_empty(true);
+    let mut black = Engine::_empty(true);
     bishop(&mut black, false, "e4");
 
     let white_moves = white.moves(&Pos::at("e4"), false);
@@ -556,7 +556,7 @@ fn bishop_same_moves_for_both_colors() {
 
 #[test]
 fn black_bishop_with_allied_and_enemy_obstacles() {
-    let mut chess = Engin::_empty(true);
+    let mut chess = Engine::_empty(true);
     bishop(&mut chess, false, "d4");
 
     pawn(&mut chess, false, "b2");

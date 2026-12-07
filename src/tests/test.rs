@@ -1,6 +1,6 @@
 use super::*;
 
-fn assert_moves(chess: &mut Engin, from: &str, expected: &[&str]) {
+fn assert_moves(chess: &mut Engine, from: &str, expected: &[&str]) {
     let moves = chess.moves(&Pos::at(from), false);
 
     assert_eq!(

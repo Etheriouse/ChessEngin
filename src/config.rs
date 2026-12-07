@@ -31,6 +31,6 @@ pub struct GameConfig {
 #[derive(Deserialize, Debug, Clone)]
 pub struct Config {
     pub window: WindowConfig,
-    pub engin: EngineConfig,
+    pub engine: EngineConfig,
     pub game: GameConfig,
 }

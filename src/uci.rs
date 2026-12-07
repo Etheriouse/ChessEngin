@@ -3,13 +3,13 @@ use std::io::{self, BufRead, Write};
 use crate::{
     chess::Type,
     config::Config,
-    engin::{Engin, Move},
+    engine::{Engine, Move},
     robot::{Robot, TypeSearch},
 };
 
 pub struct UniversalChessInterface {
     ia: Robot,
-    chess: Engin,
+    chess: Engine,
     depth: u8,
     algorithm: TypeSearch,
     position_valid: bool,
@@ -17,16 +17,16 @@ pub struct UniversalChessInterface {
 
 impl UniversalChessInterface {
     pub fn run(config: Config) {
-        let algorithm = config.engin.search;
+        let algorithm = config.engine.search;
         assert!(
             !matches!(algorithm, TypeSearch::ZobristHashing | TypeSearch::TranspositionTable),
             "Algorithme de recherche non implemente"
         );
 
         let mut uci = Self {
-            ia: Robot::level(config.game.ia_level, config.engin.max_depth_quies),
-            chess: Engin::classic(true),
-            depth: (config.engin.depth as usize).clamp(1, u8::MAX as usize) as u8,
+            ia: Robot::level(config.game.ia_level, config.engine.max_depth_quies),
+            chess: Engine::classic(true),
+            depth: (config.engine.depth as usize).clamp(1, u8::MAX as usize) as u8,
             algorithm,
             position_valid: true,
         };
@@ -46,7 +46,7 @@ impl UniversalChessInterface {
                 }
                 ["isready"] => println!("readyok"),
                 ["ucinewgame"] => {
-                    self.chess = Engin::classic(true);
+                    self.chess = Engine::classic(true);
                     self.position_valid = true;
                 }
                 ["position", "startpos"] => self.position(&[]),
@@ -83,7 +83,7 @@ impl UniversalChessInterface {
     }
 
     fn position(&mut self, moves: &[&str]) {
-        self.chess = Engin::classic(true);
+        self.chess = Engine::classic(true);
         self.position_valid = true;
 
         for &text in moves {
@@ -98,7 +98,7 @@ impl UniversalChessInterface {
                 return;
             };
 
-            // Engin::mv ne change pas played. Le hash calcule par mv doit
+            // Engine::mv ne change pas played. Le hash calcule par mv doit
             // correspondre a la position obtenue, avec le prochain camp au trait.
             self.chess.played = !camp;
             self.chess.mv(&mv, camp, false);

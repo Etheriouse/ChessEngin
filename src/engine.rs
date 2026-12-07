@@ -45,7 +45,7 @@ pub struct Data {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Engin {
+pub struct Engine {
     board: [Option<Piece>; (SIZE * SIZE) as usize],
     pub played: bool,
 
@@ -65,7 +65,7 @@ pub struct Engin {
 /**
  * Movement
  */
-impl Engin {
+impl Engine {
     pub fn moves(&mut self, from: &Pos, quiesearch: bool) -> Vec<Move> {
         let Some(p) = self.board[from.index()] else {
             return vec![];
@@ -360,7 +360,7 @@ pub struct Move {
  * Controls
  */
 
-impl Engin {
+impl Engine {
     pub fn is_attack(&self, look: &Pos, me: bool) -> bool {
         // check aussi si la 1er case croiser est un roi
         let dir = if me { -1 } else { 1 }; // vertical movement (i axis)
@@ -746,7 +746,7 @@ impl Engin {
 /**
  * Reel move
  */
-impl Engin {
+impl Engine {
     /**
      * notation: true = san false = uci
      */
@@ -879,7 +879,7 @@ impl Engin {
  * Constructor
  */
 
-impl Engin {
+impl Engine {
     pub fn classic(played: bool) -> Self {
         let mut base = [None; (SIZE * SIZE) as usize];
         let white = [
@@ -1020,7 +1020,7 @@ impl Engin {
 
 // Hash
 
-impl Engin {
+impl Engine {
     fn hash_board(&self) -> u64 {
         let mut hash = self.hash_state();
 
@@ -1079,7 +1079,7 @@ const fn generate_keys() -> [u64; 781] {
 
         let mut z = seed;
 
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
+        z = ( z^ (z >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
 
         z = (z ^ (z >> 27)).wrapping_mul(0x94D049BB133111EB);
 
@@ -1095,7 +1095,7 @@ pub static ZOBRIST: [u64; 781] = generate_keys();
 /**
  * Manipulation
  */
-impl Engin {
+impl Engine {
     pub fn _set(&mut self, p: Piece, to: &Pos) {
         self.board[to.index()] = Some(p);
         if p.kind == Type::King {
@@ -1111,7 +1111,7 @@ impl Engin {
 /**
  * Pretty print
  */
-impl fmt::Display for Engin {
+impl fmt::Display for Engine {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         for i in 0..SIZE {
             let row = if self.played { i } else { SIZE - 1 - i };

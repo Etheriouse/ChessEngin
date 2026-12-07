@@ -18,7 +18,7 @@ use crate::interface::ResultGame::{BlackMat, Stalemate, WhiteMat};
 use crate::robot::{GamePhase, TypeSearch};
 use crate::{
     chess::{Pos, SIZE, Type},
-    engin::{Engin, Move},
+    engine::{Engine, Move},
     robot::Robot,
 };
 
@@ -39,8 +39,8 @@ const POSSIBLE: Color = Color::new(150, 145, 138, 160);
 
 const SELECTED: Color = Color::new(172, 147, 112, 255);
 
-const LAST_MOVE_FROM: Color = Color::new(117, 108, 96, 255);
-const LAST_MOVE_TO: Color = Color::new(150, 136, 115, 255);
+const LAST_MOVE_FROM: Color = Color::new(117, 138, 96, 255);
+const LAST_MOVE_TO: Color = Color::new(150, 156, 115, 255);
 
 const CHECK: Color = Color::new(120, 72, 68, 255);
 const CHECKMATE: Color = Color::new(72, 30, 36, 255);
@@ -81,7 +81,7 @@ impl Settings {
 }
 
 pub struct Window<'a> {
-    chess: &'a mut Engin,
+    chess: &'a mut Engine,
     width: i32,
     height: i32,
     pub rl: RaylibHandle,
@@ -118,7 +118,7 @@ pub struct Window<'a> {
 
 impl<'a> Window<'a> {
     pub fn new(
-        chess: &'a mut Engin,
+        chess: &'a mut Engine,
         width: i32,
         height: i32,
         ia_play: bool,
@@ -377,6 +377,9 @@ impl<'a> Window<'a> {
                 + robot.evaluate(self.chess, !self.chess.played) * -1.0f32,
             2,
         );
+
+
+
         if self.showed_eval != self.dyna_evaluation {
             let speed: f32 = 8.0;
             let alpha = 1.0 - (-speed * delta).exp();
@@ -719,7 +722,7 @@ impl<'a> Window<'a> {
         whr: &Pos,
         selc: &Option<Pos>,
         last: &Option<Move>,
-        chess: &mut Engin,
+        chess: &mut Engine,
     ) -> Color {
         // check if last move
 
