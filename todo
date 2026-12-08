@@ -1,0 +1,14 @@
+new_game()	Nouvelle partie
+get_state()	Récupérer l'état complet
+get_legal_moves()	Tous les coups légaux
+get_legal_moves_from()	Coups possibles d'une pièce
+play_move()	Jouer un coup
+undo()	Annuler un coup
+load_fen()	Charger une position
+get_fen()	Exporter une position
+get_pgn()	Exporter une partie
+get_history()	Historique des coups
+search()	Chercher le meilleur coup
+stop_search()	Interrompre la recherche
+set_config()	Configurer le moteur
+get_config()	Récupérer sa configuration

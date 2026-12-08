@@ -66,27 +66,97 @@ impl Robot {
         let mut search = (*self).clone();
         let mut engine = (*engine).clone();
 
+        let piece_count = engine.board.iter().filter(|p| p.is_some()).count() as u32;
+
+        let adapt_depth = self.adaptive_depth(depth.into(), piece_count) as u8;
+
         let handle = thread::spawn(move || {
             let start = std::time::Instant::now();
             let m = match which {
-                TypeSearch::Minmax => search.minmax(depth, &mut engine, camp),
-                TypeSearch::AlphaBeta => search.alpha_beta(depth, &mut engine, camp),
-                TypeSearch::Orderring => search.orderring(depth, &mut engine, camp),
-                TypeSearch::Quiesearch => search.quiescence(depth, 0, &mut engine, camp),
+                TypeSearch::Minmax => search.minmax(adapt_depth, &mut engine, camp),
+                TypeSearch::AlphaBeta => search.alpha_beta(adapt_depth, &mut engine, camp),
+                TypeSearch::Orderring => search.orderring(adapt_depth, &mut engine, camp),
+                TypeSearch::Quiesearch => search.quiescence(adapt_depth, 0, &mut engine, camp),
                 TypeSearch::ZobristHashing => todo!(),
                 TypeSearch::TranspositionTable => todo!(),
             };
 
             let total = search.node_visit + search.node_quisearch_visit;
+            println!("=======================");
+            println!("depth: {}", adapt_depth);
             println!("time: {:?}", start.elapsed());
-            println!("NPS: {:.2}", total as f64 / start.elapsed().as_secs_f64());
+            println!(
+                "NPS: {}",
+                Self::format_compact(total as f64 / start.elapsed().as_secs_f64())
+            );
             println!("type: {:?}", which);
-            println!("node explore: {}", search.node_visit);
-            println!("node quiesearch: {}", search.node_quisearch_visit);
-            println!("{:?}", search);
+            println!("node explore: {}", Self::format_compact(search.node_visit));
+            println!(
+                "node quiesearch: {}",
+                Self::format_compact(search.node_quisearch_visit)
+            );
+            println!("depth quisearch hit: {}/{}, nb hit: {}", search.max_depth_reached_q, search.max_depth_quies, search.hit_depth_quies);
+            // println!("{:?}", search);co
             m
         });
         handle
+    }
+
+    #[inline]
+    pub fn adaptive_depth(&self, base_depth: u32, piece_count: u32) -> u32 {
+        const MAX_BONUS: u32 = 3;
+
+        let removed = 32 - piece_count.clamp(2, 32);
+        let bonus = (MAX_BONUS * removed * removed + 450) / 900;
+
+        base_depth + bonus
+    }
+
+    pub fn format_compact<T: ToString>(value: T) -> String {
+        let raw = value.to_string();
+
+        let Ok(n) = raw.parse::<f64>() else {
+            return raw;
+        };
+
+        let (divisor, suffix) = match n.abs() {
+            x if x >= 1e12 => (1e12, " Bn"),
+            x if x >= 1e9 => (1e9, " Md"),
+            x if x >= 1e6 => (1e6, " M"),
+            _ => return Self::format_number(value),
+        };
+
+        let formatted = format!("{:.2}", n / divisor);
+
+        format!(
+            "{}{}",
+            formatted.trim_end_matches('0').trim_end_matches('.'),
+            suffix
+        )
+    }
+
+    fn format_number<T: ToString>(value: T) -> String {
+        let s = value.to_string();
+        let (integer, decimal) = s.split_once('.').unwrap_or((&s, ""));
+
+        let mut result = String::new();
+
+        for (i, c) in integer.chars().rev().enumerate() {
+            if i > 0 && i % 3 == 0 && c != '-' {
+                result.push(' ');
+            }
+
+            result.push(c);
+        }
+
+        let mut result: String = result.chars().rev().collect();
+
+        if !decimal.is_empty() {
+            result.push('.');
+            result.push_str(decimal);
+        }
+
+        result
     }
 
     // pub fn search_depth(

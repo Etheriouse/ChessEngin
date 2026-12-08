@@ -1,7 +1,15 @@
 // all things about manipulation of board
 
 use core::fmt;
+use std::io::{self, BufRead, BufReader, Write};
+use std::process::{Command, Stdio};
 use std::{hash::Hash, vec, write};
+
+#[cfg(target_os = "windows")]
+const STOCKFISH_PATH: &str = r"C:\Stockfish\stockfish.exe";
+
+#[cfg(not(target_os = "windows"))]
+const STOCKFISH_PATH: &str = "stockfish";
 
 use crate::chess::{Piece, Pos, SIZE, Type};
 
@@ -42,7 +50,7 @@ pub struct Data {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Engine {
-    board: [Option<Piece>; (SIZE * SIZE) as usize],
+    pub board: [Option<Piece>; (SIZE * SIZE) as usize],
     pub played: bool,
 
     pub(crate) white: Data,
@@ -864,7 +872,6 @@ impl Engine {
         }
     }
 
-    
     // pub fn perft(&mut self, depth: u8, camp: bool) -> u64 {
     //     if depth == 0 {
     //         return 1;
@@ -1028,6 +1035,163 @@ impl Engine {
         self.pos_history.clear();
         self.current_hash = self.hash_board();
         self.pos_history.push(self.current_hash);
+    }
+
+    pub fn to_fen(&self) -> String {
+        let mut fen = String::new();
+
+        for i in 0..SIZE {
+            let mut empty = 0;
+
+            for j in 0..SIZE {
+                match self.board[(i * SIZE + j) as usize] {
+                    None => empty += 1,
+
+                    Some(piece) => {
+                        if empty > 0 {
+                            fen.push_str(&empty.to_string());
+                            empty = 0;
+                        }
+
+                        let c = match piece.kind {
+                            Type::Pawn => 'p',
+                            Type::Knight => 'n',
+                            Type::Bishop => 'b',
+                            Type::Rook => 'r',
+                            Type::Queen => 'q',
+                            Type::King => 'k',
+                        };
+
+                        fen.push(if piece.color {
+                            c.to_ascii_uppercase()
+                        } else {
+                            c
+                        });
+                    }
+                }
+            }
+
+            if empty > 0 {
+                fen.push_str(&empty.to_string());
+            }
+
+            if i < SIZE - 1 {
+                fen.push('/');
+            }
+        }
+
+        let turn = if self.halfmove % 2 == 0 { "w" } else { "b" };
+
+        let mut castle = String::new();
+
+        for (i, c) in ['K', 'Q', 'k', 'q'].iter().enumerate() {
+            if self.castle_rule[i] {
+                castle.push(*c);
+            }
+        }
+
+        if castle.is_empty() {
+            castle.push('-');
+        }
+
+        let pass = match self.pass {
+            Some(pos) => pos.to_string(),
+            None => "-".to_string(),
+        };
+
+        let fullmove = self.halfmove as u32 / 2 + 1;
+
+        format!(
+            "{} {} {} {} {} {}",
+            fen, turn, castle, pass, self.halfmove_clock, fullmove
+        )
+    }
+
+    pub fn stockfish_evaluate(&self) -> io::Result<f32> {
+
+        let mut child = Command::new(STOCKFISH_PATH)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+
+        let mut stdin = child.stdin.take().unwrap();
+        let stdout = child.stdout.take().unwrap();
+
+        let result = (|| -> io::Result<f32> {
+            writeln!(stdin, "uci")?;
+            writeln!(stdin, "isready")?;
+            writeln!(stdin, "position fen {}", self.to_fen())?;
+            writeln!(stdin, "go movetime 500")?;
+            stdin.flush()?;
+
+            let reader = BufReader::new(stdout);
+            let mut evaluation = None;
+
+            for line in reader.lines() {
+                let line = line?;
+
+                if line.starts_with("bestmove") {
+                    break;
+                }
+
+                if !line.starts_with("info ") {
+                    continue;
+                }
+
+                let tokens: Vec<&str> = line.split_whitespace().collect();
+
+                if tokens.contains(&"lowerbound") || tokens.contains(&"upperbound") {
+                    continue;
+                }
+
+                for token in tokens.windows(3) {
+                    match token {
+                        ["score", "cp", value] => {
+                            if let Ok(cp) = value.parse::<f32>() {
+                                evaluation = Some(cp / 100.0);
+                            }
+                        }
+
+                        ["score", "mate", value] => {
+                            if let Ok(mate) = value.parse::<i32>() {
+                                evaluation = Some(if mate > 0 { 1000.0 } else { -1000.0 });
+                            }
+                        }
+
+                        _ => (),
+                    }
+                }
+            }
+
+            let score = evaluation.ok_or_else(|| {
+                io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "Stockfish: aucune evaluation recue",
+                )
+            })?;
+
+            // Convertir le score du camp au trait
+            // en score du point de vue des Blancs.
+            Ok(if self.halfmove % 2 == 0 {
+                score
+            } else {
+                -score
+            })
+        })();
+
+        let _ = writeln!(stdin, "quit");
+        let _ = stdin.flush();
+
+        drop(stdin);
+
+        if result.is_err() {
+            let _ = child.kill();
+        }
+
+        let _ = child.wait();
+
+        result
     }
 }
 

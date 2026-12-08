@@ -125,6 +125,9 @@ pub struct Window<'a> {
     showed_eval: f32,
     min: u64,
     handle_robot: Option<JoinHandle<Option<Move>>>,
+
+    handle_stockfish: Option<JoinHandle<std::io::Result<f32>>>,
+    last_eval_halfmove: Option<u16>,
 }
 
 impl<'a> Window<'a> {
@@ -181,6 +184,8 @@ impl<'a> Window<'a> {
             pre_select_cell: None,
             pre_select_move: None,
             pre_possible_move: vec![],
+            handle_stockfish: None,
+            last_eval_halfmove: None,
         }
     }
 
@@ -296,6 +301,7 @@ impl<'a> Window<'a> {
                                     self.chess.mv(&mv, self.who_play, true);
                                     self.last_mv = Some(mv);
                                     self.who_play = !self.who_play;
+                                   
                                 }
                                 Ok(None) => (),
                                 Err(_) => {
@@ -315,6 +321,8 @@ impl<'a> Window<'a> {
         }
 
         self.handle_player_input();
+        self.maj_evaluation(robot);
+
 
         if self.who_play == self.chess.played {
             if let Some(mv) = self.pre_select_move {
@@ -331,14 +339,6 @@ impl<'a> Window<'a> {
             }
         }
 
-        self.dyna_evaluation = Self::round(
-            robot.evaluate(self.chess, self.chess.played)
-                + robot.evaluate(self.chess, !self.chess.played) * -1.0f32,
-            2,
-        );
-
-
-
         if self.showed_eval != self.dyna_evaluation {
             let speed: f32 = 8.0;
             let alpha = 1.0 - (-speed * delta).exp();
@@ -348,7 +348,7 @@ impl<'a> Window<'a> {
             if (self.dyna_evaluation - self.showed_eval).abs() < 0.001 {
                 self.showed_eval = self.dyna_evaluation;
             }
-            self.showed_eval = Self::round(self.showed_eval, 2);
+            // self.showed_eval = Self::round(self.showed_eval, 2);
         }
 
         if self.who_play {
@@ -373,6 +373,44 @@ impl<'a> Window<'a> {
         }
     }
 
+    fn maj_evaluation(&mut self, robot: &mut Robot) {
+        if self
+            .handle_stockfish
+            .as_ref()
+            .is_some_and(|h| h.is_finished())
+        {
+            let handle = self.handle_stockfish.take().unwrap();
+            let result = handle.join();
+
+            if self.last_eval_halfmove == Some(self.chess.halfmove) {
+                match result {
+                    Ok(Ok(v)) => {
+                        let v = if self.chess.played { v } else { -v };
+                        // println!("Stockfish evaluation: {}", v);
+
+                        self.dyna_evaluation = Self::round(v, 3);
+                    }
+
+                    _ => {
+                        self.dyna_evaluation = Self::round(
+                            robot.evaluate(self.chess, self.chess.played)
+                                - robot.evaluate(self.chess, !self.chess.played),
+                            2,
+                        );
+                    }
+                }
+            }
+        }
+
+        if self.handle_stockfish.is_none() && self.last_eval_halfmove != Some(self.chess.halfmove) {
+            let engine = (*self.chess).clone();
+
+            self.last_eval_halfmove = Some(self.chess.halfmove);
+
+            self.handle_stockfish = Some(std::thread::spawn(move || engine.stockfish_evaluate()));
+        }
+    }
+
     fn restart(&mut self) {
         self.chess.restart();
         self.select_cell = None;
@@ -391,6 +429,8 @@ impl<'a> Window<'a> {
         self.pre_select_cell = None;
         self.pre_select_move = None;
         self.last_mv = None;
+        self.handle_stockfish = None;
+        self.last_eval_halfmove = None;
     }
 
     pub fn round(value: f32, decimals: u32) -> f32 {
@@ -588,7 +628,7 @@ impl<'a> Window<'a> {
         );
 
         let font_s = (self.sprite_size as f32 * 0.5f32) as i32;
-        let txt = &self.showed_eval.to_string();
+        let txt = &format!("{:.2}", self.showed_eval);
         let text_width = buffer.measure_text(&txt, font_s);
         let x = ((self.sprite_size / 8) + self.xstart_chess
             - (self.sprite_size + self.sprite_size / 3))
