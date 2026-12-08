@@ -1,9 +1,5 @@
 # ♟ ChessEngin
 
-![Rust](https://img.shields.io/badge/Rust-2024-000000?logo=rust&logoColor=white)
-![Raylib](https://img.shields.io/badge/Graphics-Raylib-555555?logo=raylib&logoColor=white)
-![UCI](https://img.shields.io/badge/Protocol-UCI-356859)
-
 **ChessEngin** is a personal chess engine written in Rust, combining classical game-tree search, handcrafted position evaluation and a graphical chess application.
 
 The project aims to explore chess programming, artificial intelligence, multithreading and performance optimization by building a chess engine from scratch, without relying on machine learning for its own decision-making.
