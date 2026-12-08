@@ -4,18 +4,18 @@ height = 900
 fps = 60
 
 [engine]
-depth = 6
+depth = 8
 threads = 20
 # Minmax
 # AlphaBeta
 # Orderring
 # Quiesearch
-# ZobristHashing
 # TranspositionTable
-search = "Quiesearch"
-max_depth_quies = 30
+search = "TranspositionTable"
+max_depth_quies = 10
 # uci protocol ignore all option here
 uci_protocol = false
+bench = true
 
 [game]
 # true = white, false = black
@@ -25,5 +25,7 @@ f3 = true
 ia_play = true
 ia_self = false
 
+# size of transpo table 2^tt_pow
+tt_pow = 19
 ia_level = 5
-min = 40
+min = 60

@@ -19,12 +19,12 @@ impl UniversalChessInterface {
     pub fn run(config: Config) {
         let algorithm = config.engine.search;
         assert!(
-            !matches!(algorithm, TypeSearch::ZobristHashing | TypeSearch::TranspositionTable),
+            !matches!(algorithm, TypeSearch::TranspositionTable),
             "Algorithme de recherche non implemente"
         );
 
         let mut uci = Self {
-            ia: Robot::level(config.game.ia_level, config.engine.max_depth_quies),
+            ia: Robot::level(config.game.ia_level, config.engine.max_depth_quies, config.game.tt_pow),
             chess: Engine::classic(true),
             depth: (config.engine.depth as usize).clamp(1, u8::MAX as usize) as u8,
             algorithm,
@@ -113,7 +113,7 @@ impl UniversalChessInterface {
 
         let camp = self.chess.played;
         let mut chess = self.chess.clone();
-        let mut ia = self.ia;
+        let mut ia = self.ia.clone();
 
         // Appels directs : Robot::search affiche des logs non UCI sur stdout.
         let best = match self.algorithm {

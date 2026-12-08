@@ -63,7 +63,7 @@ pub struct Engine {
 
     history: Vec<String>,
     pos_history: Vec<u64>,
-    current_hash: u64,
+    pub current_hash: u64,
 }
 
 /**

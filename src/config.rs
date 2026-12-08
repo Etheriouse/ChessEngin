@@ -16,6 +16,7 @@ pub struct EngineConfig {
     pub search: TypeSearch,
     pub max_depth_quies: u64,
     pub uci_protocol: bool,
+    pub bench: bool,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -24,6 +25,7 @@ pub struct GameConfig {
     pub f3: bool,
     pub ia_play: bool,
     pub ia_self: bool,
+    pub tt_pow: usize,
     pub ia_level: u8,
     pub min: u64,
 }
