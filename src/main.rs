@@ -1,12 +1,17 @@
 /**
  *
  * TODO list upgrade
-Iterative Deepening
+ Principal Variation Search
+ Null Move Pruning
+ Late Move Reduction
+ Aspiration Windows
+ 
+todo
+ Iterative Deepening
+share alpha on root
 Killer Move + History Heuristic
-Principal Variation Search
-Null Move Pruning
-Late Move Reduction
-Aspiration Windows
+// todo
+if restart game call clear on tt on robot
 
 */
 use std::{fs, println, time::Instant};

@@ -4,7 +4,7 @@ height = 900
 fps = 60
 
 [engine]
-depth = 8
+depth = 7
 threads = 20
 # Minmax
 # AlphaBeta
@@ -12,10 +12,10 @@ threads = 20
 # Quiesearch
 # TranspositionTable
 search = "TranspositionTable"
-max_depth_quies = 10
+max_depth_quies = 20
 # uci protocol ignore all option here
 uci_protocol = false
-bench = true
+bench = false
 
 [game]
 # true = white, false = black
@@ -26,6 +26,6 @@ ia_play = true
 ia_self = false
 
 # size of transpo table 2^tt_pow
-tt_pow = 19
+tt_pow = 18
 ia_level = 5
 min = 60

@@ -251,6 +251,7 @@ impl<'a> Window<'a> {
         if self.result_game.is_some() {
             if self.rl.is_key_pressed(sola_raylib::ffi::KeyboardKey::KEY_R) {
                 self.restart();
+                robot.tt.clear();
             }
             return;
         }

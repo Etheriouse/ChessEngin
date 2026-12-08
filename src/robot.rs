@@ -34,7 +34,7 @@ pub struct Robot {
     tt_hits: u64,    // num of hash found
     tt_cutoffs: u64, // num of cut with tt
     tt_stores: u64,  // num of store
-    tt: Arc<TranspositionTable>,
+    pub tt: Arc<TranspositionTable>,
 }
 
 #[derive(Clone, Copy, Deserialize, Debug)]
@@ -75,12 +75,13 @@ impl Robot {
         let mut search = (*self).clone();
         let mut engine = (*engine).clone();
 
-        let piece_count = engine.board.iter().filter(|p| p.is_some()).count() as u32;
+        // let piece_count = engine.board.iter().filter(|p| p.is_some()).count() as u32;
 
-        let adapt_depth = self.adaptive_depth(depth.into(), piece_count) as u8;
-        let adapt_quies_depth =
-            self.adaptive_quies_depth(search.max_depth_quies as u32, piece_count);
-        search.max_depth_quies = adapt_quies_depth as u64;
+        // let adapt_depth = self.adaptive_depth(depth.into(), piece_count) as u8;
+        // let adapt_quies_depth =
+        //     self.adaptive_quies_depth(search.max_depth_quies as u32, piece_count);
+        // search.max_depth_quies = adapt_quies_depth as u64;
+        let adapt_depth = depth;
 
         let handle = thread::spawn(move || {
             let start = std::time::Instant::now();
@@ -241,6 +242,20 @@ impl Robot {
                 "TT sizes           : {}",
                 fmt((2 as u64).pow(self.tt.tt_pow as u32))
             );
+            println!(
+                "TT entries         : {}",
+                Self::format_compact(self.tt.len())
+            );
+
+            println!(
+                "TT entry size      : {} bytes",
+                std::mem::size_of::<Entry>()
+            );
+
+            println!(
+                "TT memory          : {:.2} MiB",
+                self.tt.memory_usage() as f64 / 1048576.0
+            );
             println!("TT probes          : {}", fmt(self.tt_read));
             println!("TT hits            : {}", fmt(self.tt_hits));
             println!(
@@ -262,6 +277,7 @@ impl Robot {
                 "TT cutoff / probes : {:.2}%",
                 percent(self.tt_cutoffs, self.tt_read)
             );
+            println!("TT generation      : {}", self.tt.generation());
         }
 
         println!("==================================\n");
@@ -928,7 +944,7 @@ impl Robot {
         let alpha = -f32::INFINITY;
         let beta = f32::INFINITY;
 
-        self.tt.clear();
+        self.tt.next_generation();
 
         let mut moves = engine.legal_moves(camp, false);
 
@@ -1026,7 +1042,7 @@ impl Robot {
         }
 
         self.tt_read += 1;
-        let entry_ = self.tt.get(engine.current_hash);
+        let entry_ = self.tt.get(engine.tt_hash(), false);
 
         if let Some(entry) = entry_ {
             self.tt_hits += 1;
@@ -1077,10 +1093,11 @@ impl Robot {
                     self.tt_stores += 1;
                     self.alpha_cut += 1;
                     self.tt.put(Entry::new(
-                        engine.current_hash,
+                        engine.tt_hash(),
                         depth,
                         Self::score_to_tt(beta, ply),
                         Some(to_mv),
+                        false,
                         Upper,
                     ));
                     return beta;
@@ -1093,10 +1110,11 @@ impl Robot {
                     self.tt_stores += 1;
                     self.beta_cut += 1;
                     self.tt.put(Entry::new(
-                        engine.current_hash,
+                        engine.tt_hash(),
                         depth,
                         Self::score_to_tt(alpha, ply),
                         Some(to_mv),
+                        false,
                         Lower,
                     ));
                     return alpha;
@@ -1121,10 +1139,11 @@ impl Robot {
 
         self.tt_stores += 1;
         self.tt.put(Entry::new(
-            engine.current_hash,
+            engine.tt_hash(),
             depth,
             Self::score_to_tt(reach, ply),
             bestmove,
+            false,
             flag,
         ));
 
@@ -1133,7 +1152,7 @@ impl Robot {
 
     fn tt_quiesearch(
         &mut self,
-        max_depth: u64,
+        depth: u64,
         ply: usize,
         engine: &mut Engine,
         cp: bool,
@@ -1143,9 +1162,7 @@ impl Robot {
     ) -> f32 {
         // calcule depth reached
         self.node_quisearch_visit += 1;
-        self.max_depth_reached_q = self
-            .max_depth_reached_q
-            .max(self.max_depth_quies - max_depth);
+        self.max_depth_reached_q = self.max_depth_reached_q.max(self.max_depth_quies - depth);
 
         let mut reach = if cp == camp {
             -f32::INFINITY
@@ -1172,12 +1189,13 @@ impl Robot {
             };
         }
 
-        self.ordering_moves(&mut mvs, engine);
-
-        if max_depth == 0 {
+        if depth == 0 {
             self.hit_depth_quies += 1;
             return self.evaluate(engine, camp);
         }
+
+        let alpha_orig = alpha;
+        let beta_orig = beta;
 
         if !check {
             reach = self.evaluate(engine, camp);
@@ -1188,12 +1206,33 @@ impl Robot {
                 beta = beta.min(reach);
             }
 
+            // if alpha >= beta {
+            //     let flag = if cp == camp {
+            //         self.beta_cut += 1;
+            //         Lower
+            //     } else {
+            //         self.alpha_cut += 1;
+            //         Upper
+            //     };
+            //     self.tt_stores += 1;
+
+            //     self.tt.put(Entry::new(
+            //         engine.current_hash,
+            //         depth as u8,
+            //         Self::score_to_tt(reach, ply),
+            //         None,
+            //         true,
+            //         flag,
+            //     ));
+            //     return reach;
+            // }
             if alpha >= beta {
                 if cp == camp {
                     self.beta_cut += 1;
                 } else {
                     self.alpha_cut += 1;
                 }
+
                 return reach;
             }
         }
@@ -1208,19 +1247,63 @@ impl Robot {
             });
         }
 
-        self.ordering_moves(&mut mvs, engine);
+        if mvs.is_empty() {
+            return reach;
+        }
+
+        self.tt_read += 1;
+        let entry_ = self.tt.get(engine.tt_hash(), true);
+
+        if let Some(entry) = entry_ {
+            self.tt_hits += 1;
+
+            if entry.depth as u64 >= depth {
+                let score = Self::score_from_tt(entry.score, ply);
+
+                match entry.flag {
+                    Flag::Exact => {
+                        self.tt_cutoffs += 1;
+                        return score;
+                    }
+                    Flag::Lower if score >= beta => {
+                        self.tt_cutoffs += 1;
+                        return score;
+                    }
+                    Flag::Upper if score <= alpha => {
+                        self.tt_cutoffs += 1;
+                        return score;
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        // sort all the move insted of each vector of piece
+        self.ordering_moves_tt(&mut mvs, engine, entry_.and_then(|e| e.bestmove));
+
+        let mut bestmove = None;
 
         for mv in mvs {
             // call quieasch
             let ctx = engine.do_mv(&mv);
 
-            let value = self.tt_quiesearch(max_depth - 1, ply + 1, engine, !cp, camp, alpha, beta);
+            let value = self.tt_quiesearch(depth - 1, ply + 1, engine, !cp, camp, alpha, beta);
             //let value = self.alpha_beta_order_(depth - 1, engine, !cp, camp, alpha, beta);
             if cp != camp {
                 // min node
                 beta = beta.min(value);
                 if alpha >= beta {
                     engine.undo_mv(&mv, ctx);
+                    self.tt_stores += 1;
+                    self.alpha_cut += 1;
+                    self.tt.put(Entry::new(
+                        engine.tt_hash(),
+                        depth as u8,
+                        Self::score_to_tt(beta, ply),
+                        Some(mv),
+                        true,
+                        Upper,
+                    ));
                     return beta;
                 }
             } else {
@@ -1228,17 +1311,45 @@ impl Robot {
                 alpha = alpha.max(value);
                 if alpha >= beta {
                     engine.undo_mv(&mv, ctx);
+                    self.tt_stores += 1;
+                    self.beta_cut += 1;
+                    self.tt.put(Entry::new(
+                        engine.tt_hash(),
+                        depth as u8,
+                        Self::score_to_tt(alpha, ply),
+                        Some(mv),
+                        true,
+                        Lower,
+                    ));
                     return alpha;
                 }
             }
 
-            reach = if cp == camp {
-                reach.max(value)
-            } else {
-                reach.min(value)
-            };
+            if (cp == camp && value > reach) || (cp != camp && value < reach) {
+                reach = value;
+                bestmove = Some(mv);
+            }
+
             engine.undo_mv(&mv, ctx);
         }
+
+        let flag = if reach <= alpha_orig {
+            Flag::Upper
+        } else if reach >= beta_orig {
+            Flag::Lower
+        } else {
+            Flag::Exact
+        };
+
+        self.tt_stores += 1;
+        self.tt.put(Entry::new(
+            engine.tt_hash(),
+            depth as u8,
+            Self::score_to_tt(reach, ply),
+            bestmove,
+            true,
+            flag,
+        ));
 
         reach
     }

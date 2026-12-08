@@ -804,9 +804,6 @@ impl Engine {
         } else {
             mv.from.to_string() + &mv.to.to_string()
         });
-
-        self.current_hash = self.hash_board();
-        self.pos_history.push(self.current_hash);
     }
 
     fn san_ambiguity(&mut self, mv: &Move, camp: bool) -> String {
@@ -927,7 +924,7 @@ impl Engine {
         base[48..56].copy_from_slice(&[Some(Piece::new(true, Type::Pawn)); SIZE as usize]);
         base[56..64].copy_from_slice(&white);
 
-        Self {
+        let mut engine = Self {
             board: base,
             played,
             white: Data {
@@ -947,7 +944,12 @@ impl Engine {
             history: vec![],
             pos_history: vec![0],
             current_hash: 0,
-        }
+        };
+
+        engine.current_hash = engine.hash_board();
+        engine.pos_history.push(engine.current_hash);
+
+        engine
     }
 
     pub fn _empty(played: bool) -> Self {
@@ -1108,7 +1110,6 @@ impl Engine {
     }
 
     pub fn stockfish_evaluate(&self) -> io::Result<f32> {
-
         let mut child = Command::new(STOCKFISH_PATH)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -1198,6 +1199,10 @@ impl Engine {
 // Hash
 
 impl Engine {
+    pub fn tt_hash(&self) -> u64 {
+        self.current_hash ^ ZOBRIST[781 + self.halfmove_clock.min(100) as usize]
+    }
+
     fn hash_board(&self) -> u64 {
         let mut hash = self.hash_state();
 
@@ -1228,7 +1233,7 @@ impl Engine {
     fn hash_state(&self) -> u64 {
         let mut hash = 0;
 
-        if self.played {
+        if self.halfmove % 2 != 0 {
             hash ^= ZOBRIST[768];
         }
 
@@ -1246,12 +1251,12 @@ impl Engine {
     }
 }
 
-const fn generate_keys() -> [u64; 781] {
-    let mut keys = [0u64; 781];
+const fn generate_keys() -> [u64; 882] {
+    let mut keys = [0u64; 882];
     let mut seed = 0x123456789ABCDEF0u64;
     let mut i = 0;
 
-    while i < 781 {
+    while i < 882 {
         seed = seed.wrapping_add(0x9E3779B97F4A7C15);
 
         let mut z = seed;
@@ -1267,7 +1272,7 @@ const fn generate_keys() -> [u64; 781] {
     keys
 }
 
-pub static ZOBRIST: [u64; 781] = generate_keys();
+pub static ZOBRIST: [u64; 882] = generate_keys();
 
 /**
  * Manipulation

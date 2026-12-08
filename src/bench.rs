@@ -13,7 +13,7 @@ pub fn run(chess: &mut Engine, robot: &mut Robot, conf: Config) {
     if depth < 8 {
         let _ = robot.search(depth, chess, true, crate::robot::TypeSearch::Orderring).join();
     }
-    if depth < 9 {
+    if depth < 8 {
         let _ = robot.search(depth, chess, true, crate::robot::TypeSearch::Quiesearch).join();
     }
     let _ = robot.search(depth, chess, true, crate::robot::TypeSearch::TranspositionTable).join();
