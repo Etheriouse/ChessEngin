@@ -15,6 +15,8 @@ pub struct EngineConfig {
     pub threads: usize,
     pub search: TypeSearch,
     pub max_depth_quies: u64,
+    pub iterative_deepening: bool,
+    pub duration: u64,
     pub uci_protocol: bool,
     pub bench: bool,
 }

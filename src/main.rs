@@ -14,7 +14,7 @@ Killer Move + History Heuristic
 if restart game call clear on tt on robot
 
 */
-use std::{fs, println, time::Instant};
+use std::{fs, println, time::{Duration, Instant}};
 
 use crate::{
     config::Config,
@@ -56,7 +56,7 @@ fn main() {
         .build_global()
         .unwrap();
 
-    let r_settings = RobotSetting::new(config.engine.depth, config.engine.search);
+    let r_settings = RobotSetting::new(config.engine.depth, config.engine.search, config.engine.iterative_deepening, Duration::from_millis(config.engine.duration));
     let settings = Settings::new(config.game.f3);
 
     let mut chess = Engine::classic(config.game.played);

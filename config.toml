@@ -12,7 +12,10 @@ threads = 20
 # Quiesearch
 # TranspositionTable
 search = "TranspositionTable"
-max_depth_quies = 20
+max_depth_quies = 30
+iterative_deepening = true
+# duration in ms
+duration = 1000
 # uci protocol ignore all option here
 uci_protocol = false
 bench = false

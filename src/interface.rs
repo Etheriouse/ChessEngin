@@ -62,6 +62,8 @@ const POSSIBLE_PROMOTION: [Type; 4] = [Type::Queen, Type::Rook, Type::Bishop, Ty
 pub struct RobotSetting {
     pub depth: u8,
     pub algorithm: TypeSearch,
+    pub iterative: bool,
+    pub durartion: Duration,
 }
 
 pub enum ResultGame {
@@ -71,8 +73,13 @@ pub enum ResultGame {
 }
 
 impl RobotSetting {
-    pub fn new(depth: u8, algorithm: TypeSearch) -> Self {
-        Self { depth, algorithm }
+    pub fn new(depth: u8, algorithm: TypeSearch, iterative: bool, durartion: Duration) -> Self {
+        Self {
+            depth,
+            algorithm,
+            iterative,
+            durartion,
+        }
     }
 }
 
@@ -261,9 +268,11 @@ impl<'a> Window<'a> {
                 if self.handle_robot.is_none() {
                     self.handle_robot = Some(robot.search(
                         self.r_settings.depth,
+                        self.r_settings.durartion,
                         &mut self.chess,
                         self.who_play,
                         self.r_settings.algorithm,
+                        self.r_settings.iterative,
                     ));
                 } else {
                     if self.handle_robot.as_ref().is_some_and(|h| h.is_finished()) {
@@ -290,9 +299,11 @@ impl<'a> Window<'a> {
                 if self.handle_robot.is_none() {
                     self.handle_robot = Some(robot.search(
                         self.r_settings.depth,
+                        self.r_settings.durartion,
                         &mut self.chess,
                         self.who_play,
                         self.r_settings.algorithm,
+                        self.r_settings.iterative,
                     ));
                 } else {
                     if self.handle_robot.as_ref().is_some_and(|h| h.is_finished()) {
@@ -302,7 +313,6 @@ impl<'a> Window<'a> {
                                     self.chess.mv(&mv, self.who_play, true);
                                     self.last_mv = Some(mv);
                                     self.who_play = !self.who_play;
-                                   
                                 }
                                 Ok(None) => (),
                                 Err(_) => {
@@ -323,7 +333,6 @@ impl<'a> Window<'a> {
 
         self.handle_player_input();
         self.maj_evaluation(robot);
-
 
         if self.who_play == self.chess.played {
             if let Some(mv) = self.pre_select_move {

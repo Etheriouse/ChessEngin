@@ -1,11 +1,15 @@
 use std::{
     println,
-    sync::Arc,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
     thread::{self, JoinHandle},
+    time::Duration,
 };
 
 use rayon::prelude::*;
-use serde::Deserialize;
+use serde::{Deserialize, de};
 
 use crate::{
     chess::{Piece, Pos, SIZE, Type},
@@ -35,6 +39,7 @@ pub struct Robot {
     tt_cutoffs: u64, // num of cut with tt
     tt_stores: u64,  // num of store
     pub tt: Arc<TranspositionTable>,
+    pub stop: Arc<AtomicBool>,
 }
 
 #[derive(Clone, Copy, Deserialize, Debug)]
@@ -62,16 +67,35 @@ impl Robot {
             tt_read: 0,
             tt_stores: 0,
             tt: Arc::new(TranspositionTable::new(tt_len)),
+            stop: Arc::new(AtomicBool::new(false)),
         }
     }
 
     pub fn search(
         &mut self,
         depth: u8,
+        duration: Duration,
+        engine: &mut Engine,
+        camp: bool,
+        which: TypeSearch,
+        iterative: bool,
+    ) -> JoinHandle<Option<Move>> {
+        if iterative {
+            self.iterative_deepening(duration, engine, camp, which)
+        } else {
+            self.search_(depth, engine, camp, which)
+        }
+    }
+
+    pub fn search_(
+        &mut self,
+        depth: u8,
         engine: &mut Engine,
         camp: bool,
         which: TypeSearch,
     ) -> JoinHandle<Option<Move>> {
+        self.tt.next_generation();
+
         let mut search = (*self).clone();
         let mut engine = (*engine).clone();
 
@@ -95,49 +119,87 @@ impl Robot {
                 }
             };
 
-            // let total = search.node_visit + search.node_quisearch_visit;
-            // println!("=======================");
-            // println!("depth: {}", adapt_depth);
-            // println!("time: {:?}", start.elapsed());
-            // println!(
-            //     "NPS: {}",
-            //     Self::format_compact(total as f64 / start.elapsed().as_secs_f64())
-            // );
-            // println!("type: {:?}", which);
-            // println!("node explore: {}", Self::format_compact(search.node_visit));
-            // println!(
-            //     "node quiesearch: {}",
-            //     Self::format_compact(search.node_quisearch_visit)
-            // );
-            // println!(
-            //     "depth quisearch hit: {}/{}, nb max hit: {}",
-            //     search.max_depth_reached_q, search.max_depth_quies, search.hit_depth_quies
-            // );
-            // // println!("{:?}", search);co
             search.print_search_stats(adapt_depth, start.elapsed(), which, &m);
             m
         });
         handle
     }
 
-    #[inline]
-    pub fn adaptive_depth(&self, base_depth: u32, piece_count: u32) -> u32 {
-        const MAX_BONUS: u32 = 4;
+    pub fn iterative_deepening(
+        &mut self,
+        duration: Duration,
+        engine: &mut Engine,
+        camp: bool,
+        which: TypeSearch,
+    ) -> JoinHandle<Option<Move>> {
+        self.tt.next_generation();
 
-        let removed = 32 - piece_count.clamp(2, 32);
-        let bonus = (MAX_BONUS * removed * removed + 450) / 900;
+        let mut search = (*self).clone();
+        let mut engine = (*engine).clone();
 
-        base_depth + bonus
+        search.reset_stats();
+        search.stop.store(false, Ordering::SeqCst);
+        let stop = Arc::clone(&search.stop);
+
+        let handle = thread::spawn(move || {
+            let handle_search = thread::spawn(move || {
+                let mut bestmove = None;
+                let mut depth = 1;
+                let mut start;
+                loop {
+                    start = std::time::Instant::now();
+                    let bm = match which {
+                        TypeSearch::Minmax => search.minmax(depth, &mut engine, camp),
+                        TypeSearch::AlphaBeta => search.alpha_beta(depth, &mut engine, camp),
+                        TypeSearch::Orderring => search.orderring(depth, &mut engine, camp),
+                        TypeSearch::Quiesearch => search.quiescence(depth, 0, &mut engine, camp),
+                        TypeSearch::TranspositionTable => {
+                            search.tt_quiescence(depth, 0, &mut engine, camp)
+                        }
+                    };
+                    if search.stop.load(Ordering::SeqCst) {
+                        break;
+                    }
+                    bestmove = bm;
+                    depth += 1;
+                }
+
+                println!("Depth reached: {}", depth);
+                println!("Depth completed: {}", depth - 1);
+                search.print_search_stats(depth - 1, start.elapsed(), which, &bestmove);
+
+                bestmove
+            });
+
+            thread::sleep(duration);
+            stop.store(true, Ordering::SeqCst);
+
+            match handle_search.join() {
+                Ok(bestmove) => bestmove,
+                Err(err) => {
+                    eprintln!("{:?}", err);
+                    None
+                }
+            }
+        });
+
+        handle
     }
 
-    #[inline]
-    pub fn adaptive_quies_depth(&self, base_depth: u32, piece_count: u32) -> u32 {
-        const MAX_BONUS: u32 = 15;
+    pub fn reset_stats(&mut self) {
+        self.node_visit = 0;
+        self.node_quisearch_visit = 0;
 
-        let removed = 32 - piece_count.clamp(2, 32);
-        let bonus = (MAX_BONUS * removed * removed + 450) / 900;
+        self.max_depth_reached_q = 0;
+        self.hit_depth_quies = 0;
 
-        base_depth + bonus
+        self.beta_cut = 0;
+        self.alpha_cut = 0;
+
+        self.tt_read = 0;
+        self.tt_hits = 0;
+        self.tt_cutoffs = 0;
+        self.tt_stores = 0;
     }
 
     pub fn format_compact<T: ToString>(value: T) -> String {
@@ -319,7 +381,7 @@ impl Robot {
             .map(|mv| {
                 let mut local_engin = (*chess).clone();
                 let mut local_search = (*search).clone();
-
+                local_search.reset_stats();
                 let ctx = local_engin.do_mv(&mv);
 
                 let value = local_search.minmax_(depth - 1, &mut local_engin, !camp, camp);
@@ -329,14 +391,18 @@ impl Robot {
                 (mv, value, local_search.node_visit)
             })
             .collect();
-
-        self.node_visit = result.iter().map(|r| r.2).sum();
+        if !self.stop.load(Ordering::SeqCst) {
+            self.node_visit = result.iter().map(|r| r.2).sum();
+        }
         let best = result.into_iter().max_by(|a, b| a.1.total_cmp(&b.1));
 
         return best.map(|(mv, _, _)| mv);
     }
 
     fn minmax_(&mut self, depth: u8, engine: &mut Engine, cp: bool, camp: bool) -> f32 {
+        if self.stop.load(Ordering::SeqCst) {
+            return -1.0;
+        }
         self.node_visit += 1;
         let mut reach = if cp == camp {
             -f32::INFINITY
@@ -430,7 +496,7 @@ impl Robot {
             .map(|mv| {
                 let mut local_engin = (*chess).clone();
                 let mut local_search = (*search).clone();
-
+                local_search.reset_stats();
                 let ctx = local_engin.do_mv(&mv);
 
                 let value =
@@ -448,9 +514,11 @@ impl Robot {
             })
             .collect();
 
-        self.node_visit = result.iter().map(|r| r.2).sum();
-        self.beta_cut = result.iter().map(|r| r.3).sum();
-        self.alpha_cut = result.iter().map(|r| r.4).sum();
+        if !self.stop.load(Ordering::SeqCst) {
+            self.node_visit = result.iter().map(|r| r.2).sum();
+            self.beta_cut = result.iter().map(|r| r.3).sum();
+            self.alpha_cut = result.iter().map(|r| r.4).sum();
+        }
         let best = result.into_iter().max_by(|a, b| a.1.total_cmp(&b.1));
 
         return best.map(|(mv, _, _, _, _)| mv);
@@ -465,6 +533,9 @@ impl Robot {
         mut alpha: f32,
         mut beta: f32,
     ) -> f32 {
+        if self.stop.load(Ordering::SeqCst) {
+            return -1.0;
+        }
         self.node_visit += 1;
         let mut reach = if cp == camp {
             -f32::INFINITY
@@ -550,6 +621,7 @@ impl Robot {
             .map(|mv| {
                 let mut local_engin = (*chess).clone();
                 let mut local_search = (*search).clone();
+                local_search.reset_stats();
 
                 let ctx = local_engin.do_mv(&mv);
 
@@ -568,9 +640,11 @@ impl Robot {
             })
             .collect();
 
-        self.node_visit = result.iter().map(|r| r.2).sum();
-        self.beta_cut = result.iter().map(|r| r.3).sum();
-        self.alpha_cut = result.iter().map(|r| r.4).sum();
+        if !self.stop.load(Ordering::SeqCst) {
+            self.node_visit = result.iter().map(|r| r.2).sum();
+            self.beta_cut = result.iter().map(|r| r.3).sum();
+            self.alpha_cut = result.iter().map(|r| r.4).sum();
+        }
         let best = result.into_iter().max_by(|a, b| a.1.total_cmp(&b.1));
 
         return best.map(|(mv, _, _, _, _)| mv);
@@ -585,6 +659,9 @@ impl Robot {
         mut alpha: f32,
         mut beta: f32,
     ) -> f32 {
+        if self.stop.load(Ordering::SeqCst) {
+            return -1.0;
+        }
         self.node_visit += 1;
         let mut reach = if cp == camp {
             -f32::INFINITY
@@ -701,8 +778,7 @@ impl Robot {
             .map(|mv| {
                 let mut local_engin = (*chess).clone();
                 let mut local_search = (*search).clone();
-                local_search.node_visit = 0;
-                local_search.node_quisearch_visit = 0;
+                local_search.reset_stats();
 
                 let ctx = local_engin.do_mv(&mv);
 
@@ -731,12 +807,14 @@ impl Robot {
             })
             .collect();
 
-        self.node_visit = result.iter().map(|r| r.2).sum();
-        self.node_quisearch_visit = result.iter().map(|r| r.3).sum();
-        self.max_depth_reached_q = result.iter().map(|r| r.4).max().unwrap_or(0);
-        self.hit_depth_quies = result.iter().map(|r| r.5).sum();
-        self.beta_cut = result.iter().map(|r| r.6).sum();
-        self.alpha_cut = result.iter().map(|r| r.7).sum();
+        if !self.stop.load(Ordering::SeqCst) {
+            self.node_visit = result.iter().map(|r| r.2).sum();
+            self.node_quisearch_visit = result.iter().map(|r| r.3).sum();
+            self.max_depth_reached_q = result.iter().map(|r| r.4).max().unwrap_or(0);
+            self.hit_depth_quies = result.iter().map(|r| r.5).sum();
+            self.beta_cut = result.iter().map(|r| r.6).sum();
+            self.alpha_cut = result.iter().map(|r| r.7).sum();
+        }
 
         let best = result.into_iter().max_by(|a, b| a.1.total_cmp(&b.1));
 
@@ -753,6 +831,9 @@ impl Robot {
         mut alpha: f32,
         mut beta: f32,
     ) -> f32 {
+        if self.stop.load(Ordering::SeqCst) {
+            return -1.0;
+        }
         self.node_visit += 1;
         let mut reach = if cp == camp {
             -f32::INFINITY
@@ -829,6 +910,9 @@ impl Robot {
         mut alpha: f32,
         mut beta: f32,
     ) -> f32 {
+        if self.stop.load(Ordering::SeqCst) {
+            return -1.0;
+        }
         // calcule depth reached
         self.node_quisearch_visit += 1;
         self.max_depth_reached_q = self
@@ -944,8 +1028,6 @@ impl Robot {
         let alpha = -f32::INFINITY;
         let beta = f32::INFINITY;
 
-        self.tt.next_generation();
-
         let mut moves = engine.legal_moves(camp, false);
 
         self.ordering_moves(&mut moves, engine);
@@ -958,8 +1040,7 @@ impl Robot {
             .map(|mv| {
                 let mut local_engin = (*chess).clone();
                 let mut local_search = (*search).clone();
-                local_search.node_visit = 0;
-                local_search.node_quisearch_visit = 0;
+                local_search.reset_stats();
 
                 let ctx = local_engin.do_mv(&mv);
 
@@ -992,16 +1073,18 @@ impl Robot {
             })
             .collect();
 
-        self.node_visit = result.iter().map(|r| r.2).sum();
-        self.node_quisearch_visit = result.iter().map(|r| r.3).sum();
-        self.max_depth_reached_q = result.iter().map(|r| r.4).max().unwrap_or(0);
-        self.hit_depth_quies = result.iter().map(|r| r.5).sum();
-        self.beta_cut = result.iter().map(|r| r.6).sum();
-        self.alpha_cut = result.iter().map(|r| r.7).sum();
-        self.tt_read = result.iter().map(|r| r.8).sum();
-        self.tt_hits = result.iter().map(|r| r.9).sum();
-        self.tt_cutoffs = result.iter().map(|r| r.10).sum();
-        self.tt_stores = result.iter().map(|r| r.11).sum();
+        if !self.stop.load(Ordering::SeqCst) {
+            self.node_visit = result.iter().map(|r| r.2).sum();
+            self.node_quisearch_visit = result.iter().map(|r| r.3).sum();
+            self.max_depth_reached_q = result.iter().map(|r| r.4).max().unwrap_or(0);
+            self.hit_depth_quies = result.iter().map(|r| r.5).sum();
+            self.beta_cut = result.iter().map(|r| r.6).sum();
+            self.alpha_cut = result.iter().map(|r| r.7).sum();
+            self.tt_read = result.iter().map(|r| r.8).sum();
+            self.tt_hits = result.iter().map(|r| r.9).sum();
+            self.tt_cutoffs = result.iter().map(|r| r.10).sum();
+            self.tt_stores = result.iter().map(|r| r.11).sum();
+        }
 
         let best = result.into_iter().max_by(|a, b| a.1.total_cmp(&b.1));
 
@@ -1018,6 +1101,9 @@ impl Robot {
         mut alpha: f32,
         mut beta: f32,
     ) -> f32 {
+        if self.stop.load(Ordering::SeqCst) {
+            return -1.0;
+        }
         self.node_visit += 1;
         let mut reach = if cp == camp {
             -f32::INFINITY
@@ -1161,6 +1247,9 @@ impl Robot {
         mut beta: f32,
     ) -> f32 {
         // calcule depth reached
+        if self.stop.load(Ordering::SeqCst) {
+            return -1.0;
+        }
         self.node_quisearch_visit += 1;
         self.max_depth_reached_q = self.max_depth_reached_q.max(self.max_depth_quies - depth);
 
