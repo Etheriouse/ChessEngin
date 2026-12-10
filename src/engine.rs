@@ -452,6 +452,103 @@ impl Engine {
         return false;
     }
 
+    pub fn get_attackers(&self, pos: &Pos, camp: bool) -> u64 {
+        let mut attackers = 0u64;
+
+        let valid = |p: &Pos| p.i >= 0 && p.i < SIZE && p.j >= 0 && p.j < SIZE;
+
+        let mut add = |p: &Pos| {
+            attackers |= 1u64 << (p.i * 8 + p.j);
+        };
+
+        // ==================== PAWNS ====================
+
+        let side = if camp { 1 } else { -1 };
+
+        for j in [-1, 1] {
+            let look = pos.from(side, j);
+
+            if valid(&look)
+                && self
+                    .get(&look)
+                    .is_some_and(|p| p.color == camp && p.kind == Type::Pawn)
+            {
+                add(&look);
+            }
+        }
+
+        // ==================== KNIGHTS ====================
+
+        const KNIGHT_DIRS: [(i32, i32); 8] = [
+            (-2, -1),
+            (-2, 1),
+            (-1, -2),
+            (-1, 2),
+            (1, -2),
+            (1, 2),
+            (2, -1),
+            (2, 1),
+        ];
+
+        for (i, j) in KNIGHT_DIRS {
+            let look = pos.from(i as _, j as _);
+
+            if valid(&look)
+                && self
+                    .get(&look)
+                    .is_some_and(|p| p.color == camp && p.kind == Type::Knight)
+            {
+                add(&look);
+            }
+        }
+
+        // ============== SLIDING PIECES + KING ==============
+
+        const DIRS: [(i32, i32); 8] = [
+            (-1, 0),
+            (1, 0),
+            (0, -1),
+            (0, 1),
+            (-1, -1),
+            (-1, 1),
+            (1, -1),
+            (1, 1),
+        ];
+
+        for (i, j) in DIRS {
+            let diagonal = i != 0 && j != 0;
+
+            for distance in 1..8 {
+                let look = pos.from((i * distance) as _, (j * distance) as _);
+
+                if !valid(&look) {
+                    break;
+                }
+
+                if let Some(p) = self.get(&look) {
+                    if p.color == camp {
+                        let attacks = match p.kind {
+                            Type::Queen => true,
+                            Type::Bishop => diagonal,
+                            Type::Rook => !diagonal,
+                            Type::King => distance == 1,
+                            _ => false,
+                        };
+
+                        if attacks {
+                            add(&look);
+                        }
+                    }
+
+                    // Toute pièce bloque le rayon.
+                    break;
+                }
+            }
+        }
+
+        attackers
+    }
+
     pub fn check(&self, camp: bool) -> bool {
         let king = if camp {
             &self.white.king

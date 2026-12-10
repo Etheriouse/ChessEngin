@@ -1,7 +1,7 @@
 use std::{
     println,
     sync::{
-        Arc, Mutex,
+        Arc,
         atomic::{AtomicBool, AtomicU32, Ordering},
     },
     thread::{self, JoinHandle},
@@ -9,7 +9,7 @@ use std::{
 };
 
 use rayon::prelude::*;
-use serde::{Deserialize, de};
+use serde::Deserialize;
 
 use crate::{
     chess::{Piece, Pos, SIZE, Type},
@@ -1061,6 +1061,22 @@ impl Robot {
 
                 local_engin.undo_mv(&mv, ctx);
 
+                let improved_alpha = if !local_search.stop.load(Ordering::SeqCst) {
+                    shared_alpha
+                        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |bits| {
+                            let current = f32::from_bits(bits);
+
+                            if value > current {
+                                Some(value.to_bits())
+                            } else {
+                                None
+                            }
+                        })
+                        .is_ok()
+                } else {
+                    false
+                };
+
                 (
                     mv,
                     value,
@@ -1074,26 +1090,34 @@ impl Robot {
                     local_search.tt_hits,
                     local_search.tt_cutoffs,
                     local_search.tt_stores,
+                    improved_alpha,
                 )
             })
             .collect();
 
-        if !self.stop.load(Ordering::SeqCst) {
-            self.node_visit = result.iter().map(|r| r.2).sum();
-            self.node_quisearch_visit = result.iter().map(|r| r.3).sum();
-            self.max_depth_reached_q = result.iter().map(|r| r.4).max().unwrap_or(0);
-            self.hit_depth_quies = result.iter().map(|r| r.5).sum();
-            self.beta_cut = result.iter().map(|r| r.6).sum();
-            self.alpha_cut = result.iter().map(|r| r.7).sum();
-            self.tt_read = result.iter().map(|r| r.8).sum();
-            self.tt_hits = result.iter().map(|r| r.9).sum();
-            self.tt_cutoffs = result.iter().map(|r| r.10).sum();
-            self.tt_stores = result.iter().map(|r| r.11).sum();
+        if self.stop.load(Ordering::SeqCst) {
+            return None;
         }
 
-        let best = result.into_iter().max_by(|a, b| a.1.total_cmp(&b.1));
+        self.node_visit = result.iter().map(|r| r.2).sum::<u64>();
+        self.node_quisearch_visit = result.iter().map(|r| r.3).sum();
+        self.max_depth_reached_q = result.iter().map(|r| r.4).max().unwrap_or(0);
+        self.hit_depth_quies = result.iter().map(|r| r.5).sum();
+        self.beta_cut = result.iter().map(|r| r.6).sum();
+        self.alpha_cut = result.iter().map(|r| r.7).sum();
+        self.tt_read = result.iter().map(|r| r.8).sum();
+        self.tt_hits = result.iter().map(|r| r.9).sum();
+        self.tt_cutoffs = result.iter().map(|r| r.10).sum();
+        self.tt_stores = result.iter().map(|r| r.11).sum();
 
-        best.map(|(mv, _, _, _, _, _, _, _, _, _, _, _)| mv)
+        let fallback = result.first().map(|r| r.0.clone());
+
+        result
+            .into_iter()
+            .filter(|r| r.12)
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|r| r.0)
+            .or(fallback)
     }
 
     fn tt_quiescence_(
@@ -1398,6 +1422,10 @@ impl Robot {
             let ctx = engine.do_mv(&mv);
 
             let value = self.tt_quiesearch(depth - 1, ply + 1, engine, !cp, camp, alpha, beta);
+            if self.stop.load(Ordering::SeqCst) {
+                engine.undo_mv(&mv, ctx);
+                return -1.0;
+            }
             //let value = self.alpha_beta_order_(depth - 1, engine, !cp, camp, alpha, beta);
             if cp != camp {
                 // min node
@@ -1502,7 +1530,8 @@ impl Robot {
             2 => self.evaluate_v2(engine, camp),
             3 => self.evaluate_v3(engine, camp),
             4 => self.evaluate_v4(engine, camp),
-            _ => self.evaluate_v5(engine, camp),
+            5 => self.evaluate_v5(engine, camp),
+            _ => self.evaluate_v6(engine, camp),
         };
     }
 
@@ -1830,11 +1859,11 @@ impl Robot {
         let game = GamePhase::new(material_phase, engine.halfmove);
 
         if engine.check(!camp) {
-            sum += 0.2;
+            sum += 0.05;
         }
 
         if engine.check(camp) {
-            sum -= 0.2;
+            sum -= 0.05;
         }
 
         sum + (opening_bonus * game.opening
@@ -1843,6 +1872,194 @@ impl Robot {
     }
 
     pub fn material_phase(knights: usize, bishops: usize, rooks: usize, queens: usize) -> f32 {
+        let phase = knights + bishops + rooks * 2 + queens * 4;
+
+        (phase as f32 / 24.0).clamp(0.0, 1.0)
+    }
+
+    pub fn evaluate_v6(&self, engine: &Engine, camp: bool) -> f32 {
+        self.evaluate_v5(engine, camp) + self.king_safety(engine, camp)
+            - self.king_safety(engine, !camp)
+    }
+
+    fn king_safety(&self, engine: &Engine, camp: bool) -> f32 {
+        let shield = self.pawn_shield(engine, camp);
+        let files = self.king_open_files(engine, camp);
+        let danger = self.king_attack_danger(engine, camp);
+
+        let phase = self.enemy_material_phase(engine, camp);
+
+        (shield + files + danger) * phase
+    }
+
+    fn pawn_shield(&self, engine: &Engine, camp: bool) -> f32 {
+        let mut sum = 0.0;
+        let pos_king = if camp {
+            engine.white.king
+        } else {
+            engine.black.king
+        };
+        for i in 0..2 {
+            for j in -1..=1 {
+                let look = pos_king.from(if camp { -i } else { i }, j);
+                if look.i > SIZE - 1 || look.i < 0 || look.j > SIZE - 1 || look.j < 0 {
+                    continue;
+                }
+                if let Some(p) = engine.get(&look) {
+                    if p.color == camp {
+                        match p.kind {
+                            Type::Pawn => sum += 0.15 / (i + 1) as f32,
+                            _ => (),
+                        }
+                    }
+                } else {
+                    sum -= 0.15;
+                }
+            }
+        }
+        sum
+    }
+
+    fn king_open_files(&self, engine: &Engine, camp: bool) -> f32 {
+        const OPEN_KING_FILE: f32 = -0.20;
+        const OPEN_ADJ_FILE: f32 = -0.15;
+
+        const SEMI_OPEN_KING_FILE: f32 = -0.10;
+        const SEMI_OPEN_ADJ_FILE: f32 = -0.05;
+
+        let mut sum = 0.0;
+
+        let pos_king = if camp {
+            engine.white.king
+        } else {
+            engine.black.king
+        };
+
+        for j in -1..=1 {
+            let col = pos_king.j + j;
+
+            if col < 0 || col >= SIZE {
+                continue;
+            }
+
+            let mut ally_pawn = false;
+            let mut enemy_pawn = false;
+
+            for i in 0..SIZE {
+                let look = Pos::is(i, col);
+
+                if let Some(p) = engine.get(&look) {
+                    if p.kind == Type::Pawn {
+                        if p.color == camp {
+                            ally_pawn = true;
+                            break;
+                        } else {
+                            enemy_pawn = true;
+                        }
+                    }
+                }
+            }
+
+            if ally_pawn {
+                continue;
+            }
+
+            if enemy_pawn {
+                // Semi-open file
+                sum += if j == 0 {
+                    SEMI_OPEN_KING_FILE
+                } else {
+                    SEMI_OPEN_ADJ_FILE
+                };
+            } else {
+                // Open file
+                sum += if j == 0 {
+                    OPEN_KING_FILE
+                } else {
+                    OPEN_ADJ_FILE
+                };
+            }
+        }
+
+        sum
+    }
+
+    fn king_attack_danger(&self, engine: &Engine, camp: bool) -> f32 {
+        const ATTACKER_WEIGHT: [f32; 6] = [0.0, 0.5, 1.0, 1.5, 2.0, 2.5];
+
+        const ATTACK_UNIT_VALUE: f32 = 0.02;
+
+        let mut attack_units = 0;
+        let mut all_attackers = 0u64;
+        let pos_king = if camp {
+            engine.white.king
+        } else {
+            engine.black.king
+        };
+        for i in 0..=2 {
+            for j in -1..=1 {
+                if i == 0 && j == 0 {
+                    continue;
+                }
+                let look = pos_king.from(if camp { -i } else { i }, j);
+                if look.i >= SIZE || look.i < 0 || look.j >= SIZE || look.j < 0 {
+                    continue;
+                }
+                let mut attackers = engine.get_attackers(&look, !camp);
+
+                while attackers != 0 {
+                    // Retrieve the first attacker
+                    let index = attackers.trailing_zeros();
+
+                    // Remove its bit
+                    attackers &= attackers - 1;
+
+                    let pos = Pos::is((index / 8) as _, (index % 8) as _);
+
+                    if let Some(p) = engine.get(&pos) {
+                        let weight = match p.kind {
+                            Type::Pawn => 1,
+                            Type::Knight => 2,
+                            Type::Bishop => 2,
+                            Type::Rook => 3,
+                            Type::Queen => 5,
+                            Type::King => 0,
+                        };
+
+                        if weight > 0 {
+                            attack_units += weight;
+
+                            // Register distinct attackers
+                            all_attackers |= 1u64 << index;
+                        }
+                    }
+                }
+            }
+        }
+        let count = all_attackers.count_ones() as usize;
+        -(attack_units as f32) * ATTACK_UNIT_VALUE * ATTACKER_WEIGHT[count.min(5)]
+    }
+
+    fn enemy_material_phase(&self, engine: &Engine, camp: bool) -> f32 {
+        let mut knights = 0;
+        let mut bishops = 0;
+        let mut rooks = 0;
+        let mut queens = 0;
+
+        engine.board.iter().for_each(|cell| {
+            if let Some(piece) = cell {
+                if piece.color == camp {
+                    match piece.kind {
+                        Type::Knight => knights += 1,
+                        Type::Bishop => bishops += 1,
+                        Type::Rook => rooks += 1,
+                        Type::Queen => queens += 1,
+                        _ => (),
+                    }
+                }
+            }
+        });
+
         let phase = knights + bishops + rooks * 2 + queens * 4;
 
         (phase as f32 / 24.0).clamp(0.0, 1.0)
@@ -1874,7 +2091,7 @@ impl GamePhase {
     }
 }
 
-const MOBILITYS_CELL: [f32; 4] = [0.01f32, 0.01f32, 0.005f32, 0.002f32];
+const MOBILITYS_CELL: [f32; 4] = [0.05f32, 0.05f32, 0.025f32, 0.01f32];
 
 // ==================== ENDGAME ====================
 

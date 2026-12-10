@@ -4,7 +4,7 @@ height = 900
 fps = 60
 
 [engine]
-depth = 7
+depth = 8
 threads = 20
 # Minmax
 # AlphaBeta
@@ -13,12 +13,12 @@ threads = 20
 # TranspositionTable
 search = "TranspositionTable"
 max_depth_quies = 30
-iterative_deepening = true
+iterative_deepening = false
 # duration in ms
-duration = 1000
+duration = 5000
 # uci protocol ignore all option here
-uci_protocol = false
-bench = false
+uci_protocol = true
+bench = true
 
 [game]
 # true = white, false = black
@@ -30,5 +30,5 @@ ia_self = false
 
 # size of transpo table 2^tt_pow
 tt_pow = 18
-ia_level = 5
-min = 60
+ia_level = 6
+min = 120
