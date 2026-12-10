@@ -48,6 +48,28 @@
 #     -concurrency 1 \
 #     -pgnout file=results_1500.pgn append=false
 
+# set -e
+
+# cd "$(dirname "$0")"
+
+# cargo build --release
+
+# ENGINE="$(pwd)/target/release/chess_engin"
+# OPENINGS="$(pwd)/openings/openings.pgn"
+
+# fastchess \
+#     -engine name=AyaEngin-V5 cmd="$ENGINE" option.EvalLevel=5 \
+#     -engine name=AyaEngin-V6 cmd="$ENGINE" option.EvalLevel=6 \
+#     -each proto=uci st=0.5 timemargin=500 \
+#     -openings file="$OPENINGS" format=pgn order=random plies=8 \
+#     -rounds 1 \
+#     -games 2 \
+#     -repeat \
+#     -concurrency 1 \
+#     -ratinginterval 1 \
+#     -scoreinterval 1 \
+#     -pgnout file=V5_vs_V6.pgn \
+#     -log file=tournament.log engine=true
 set -e
 
 cd "$(dirname "$0")"
@@ -55,19 +77,41 @@ cd "$(dirname "$0")"
 cargo build --release
 
 ENGINE="$(pwd)/target/release/chess_engin"
-OPENINGS="$(pwd)/openings.pgn"
+OPENINGS="$(pwd)/openings/openings.pgn"
 
 fastchess \
     -engine name=AyaEngin-V5 cmd="$ENGINE" option.EvalLevel=5 \
     -engine name=AyaEngin-V6 cmd="$ENGINE" option.EvalLevel=6 \
-    -each proto=uci st=5 timemargin=500 \
+    -engine name=Stockfish1800 cmd=/usr/games/stockfish \
+        option.UCI_LimitStrength=true \
+        option.UCI_Elo=1800 \
+        option.Threads=1 \
+        option.Hash=64 \
+    -engine name=Stockfish2000 cmd=/usr/games/stockfish \
+        option.UCI_LimitStrength=true \
+        option.UCI_Elo=2000 \
+        option.Threads=1 \
+        option.Hash=64 \
+    -engine name=Stockfish2200 cmd=/usr/games/stockfish \
+        option.UCI_LimitStrength=true \
+        option.UCI_Elo=2200 \
+        option.Threads=1 \
+        option.Hash=64 \
+    -each proto=uci st=0.5 timemargin=500 \
+    -tournament roundrobin \
     -openings file="$OPENINGS" format=pgn order=random plies=8 \
-    -rounds 1 \
+    -rounds 5 \
     -games 2 \
     -repeat \
     -concurrency 1 \
     -ratinginterval 1 \
     -scoreinterval 1 \
-    -pgnout file=V5_vs_V6.pgn \
-    -log file=tournament.log engine=true
+    -pgnout file=calibration.pgn \
+    -log file=calibration.log engine=true
 
+ordo -p calibration.pgn \
+    -a 2000 \
+    -A "Stockfish2000" \
+    -s 10000 \
+    -o calibration.txt \
+    -c calibration.csv

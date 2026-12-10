@@ -1,0 +1,15 @@
+Group connectivity: **FAILED**
+
+Group 1
+ | AyaEngin-V5
+ | AyaEngin-V6
+ | Stockfish1700
+ | Stockfish1850
+ | Stockfish2000
+ | Stockfish2150
+ \---> this group has incomplete links with the rest (only wins or losses)
+
+Group 2
+ | Stockfish2300
+ \---> this group has incomplete links with the rest (only wins or losses)
+
