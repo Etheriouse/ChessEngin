@@ -1063,7 +1063,7 @@ impl Robot {
 
                 let improved_alpha = if !local_search.stop.load(Ordering::SeqCst) {
                     shared_alpha
-                        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |bits| {
+                        .try_update(Ordering::Relaxed, Ordering::Relaxed, |bits| {
                             let current = f32::from_bits(bits);
 
                             if value > current {

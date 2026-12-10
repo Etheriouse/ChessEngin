@@ -48,13 +48,26 @@
 #     -concurrency 1 \
 #     -pgnout file=results_1500.pgn append=false
 
-fastchess.exe `
-    -engine name=AyaEngin-V5 cmd=target/release/chess_engin.exe option.EvalLevel=5 `
-    -engine name=AyaEngin-V6 cmd=target/release/chess_engin.exe option.EvalLevel=6 `
-    -each proto=uci st=5 timemargin=500 `
-    -rounds 50 `
-    -games 2 `
-    -repeat `
-    -concurrency 1 `
-    -pgnout file=V5_vs_V6.pgn
+set -e
+
+cd "$(dirname "$0")"
+
+cargo build --release
+
+ENGINE="$(pwd)/target/release/chess_engin"
+OPENINGS="$(pwd)/openings.pgn"
+
+fastchess \
+    -engine name=AyaEngin-V5 cmd="$ENGINE" option.EvalLevel=5 \
+    -engine name=AyaEngin-V6 cmd="$ENGINE" option.EvalLevel=6 \
+    -each proto=uci st=5 timemargin=500 \
+    -openings file="$OPENINGS" format=pgn order=random plies=8 \
+    -rounds 1 \
+    -games 2 \
+    -repeat \
+    -concurrency 1 \
+    -ratinginterval 1 \
+    -scoreinterval 1 \
+    -pgnout file=V5_vs_V6.pgn \
+    -log file=tournament.log engine=true
 

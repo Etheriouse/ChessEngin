@@ -67,3 +67,10 @@ vcpkg_installed/
 # test output & cache
 Testing/
 .cache/
+
+
+*.html
+*.csv
+*.pgn
+*.chess
+!/openings/**/*.pgn

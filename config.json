@@ -22,19 +22,19 @@
         "enabled": false
     },
     "opening": {
-        "file": "openings.pgn",
-        "format": 1,
+        "file": "",
+        "format": 2,
         "order": 1,
-        "plies": 8,
+        "plies": -1,
         "start": 1
     },
     "pgn": {
         "additional_lines_rgx": [],
         "event_name": "Fastchess Tournament",
         "site": "?",
-        "file": "results_1500.pgn",
+        "file": "V5_vs_V6.pgn",
         "notation": 0,
-        "append_file": false,
+        "append_file": true,
         "track_nodes": false,
         "track_seldepth": false,
         "track_nps": false,
@@ -60,7 +60,7 @@
     },
     "config_name": "config.json",
     "output": 0,
-    "seed": 2225579365425940595,
+    "seed": 10633196007069831895,
     "variant": 0,
     "type": 0,
     "gauntlet_seeds": 1,
@@ -69,7 +69,7 @@
     "wait": 0,
     "autosaveinterval": 20,
     "games": 2,
-    "rounds": 50,
+    "rounds": 1,
     "concurrency": 1,
     "force_concurrency": false,
     "recover": false,
@@ -89,52 +89,49 @@
     },
     "engines": [
         {
-            "name": "AyaEngin",
+            "name": "AyaEngin-V5",
             "dir": "",
-            "cmd": "./target/release/chess_engin",
-            "args": "",
-            "restart": false,
-            "options": [],
-            "limit": {
-                "tc": {
-                    "increment": 0,
-                    "fixed_time": 0,
-                    "time": 0,
-                    "moves": 0,
-                    "timemargin": 0
-                },
-                "nodes": 0,
-                "plies": 4
-            },
-            "variant": 0
-        },
-        {
-            "name": "Stockfish1500",
-            "dir": "",
-            "cmd": "/usr/games/stockfish",
+            "cmd": "target/release/chess_engin.exe",
             "args": "",
             "restart": false,
             "options": [
                 [
-                    "UCI_LimitStrength",
-                    "true"
-                ],
-                [
-                    "UCI_Elo",
-                    "1500"
-                ],
-                [
-                    "Threads",
-                    "1"
+                    "EvalLevel",
+                    "5"
                 ]
             ],
             "limit": {
                 "tc": {
-                    "increment": 50,
-                    "fixed_time": 0,
-                    "time": 5000,
+                    "increment": 0,
+                    "fixed_time": 5000,
+                    "time": 0,
                     "moves": 0,
-                    "timemargin": 0
+                    "timemargin": 500
+                },
+                "nodes": 0,
+                "plies": 0
+            },
+            "variant": 0
+        },
+        {
+            "name": "AyaEngin-V6",
+            "dir": "",
+            "cmd": "target/release/chess_engin.exe",
+            "args": "",
+            "restart": false,
+            "options": [
+                [
+                    "EvalLevel",
+                    "6"
+                ]
+            ],
+            "limit": {
+                "tc": {
+                    "increment": 0,
+                    "fixed_time": 5000,
+                    "time": 0,
+                    "moves": 0,
+                    "timemargin": 500
                 },
                 "nodes": 0,
                 "plies": 0
@@ -143,16 +140,16 @@
         }
     ],
     "stats": {
-        "AyaEngin vs Stockfish1500": {
-            "wins": 68,
-            "losses": 29,
-            "draws": 3,
-            "penta_WW": 23,
-            "penta_WD": 2,
-            "penta_WL": 20,
+        "AyaEngin-V5 vs AyaEngin-V6": {
+            "wins": 0,
+            "losses": 0,
+            "draws": 0,
+            "penta_WW": 0,
+            "penta_WD": 0,
+            "penta_WL": 0,
             "penta_DD": 0,
-            "penta_LD": 1,
-            "penta_LL": 4
+            "penta_LD": 0,
+            "penta_LL": 0
         }
     }
 }
