@@ -12,13 +12,13 @@ threads = 20
 # Quiesearch
 # TranspositionTable
 search = "TranspositionTable"
-max_depth_quies = 30
-iterative_deepening = false
+max_depth_quies = 20
+iterative_deepening = true
 # duration in ms
 duration = 5000
 # uci protocol ignore all option here
-uci_protocol = true
-bench = true
+uci_protocol = false
+bench = false
 
 [game]
 # true = white, false = black

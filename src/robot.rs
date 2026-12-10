@@ -1061,9 +1061,10 @@ impl Robot {
 
                 local_engin.undo_mv(&mv, ctx);
 
+                // #[cfg(target_os = "windows")]
                 let improved_alpha = if !local_search.stop.load(Ordering::SeqCst) {
                     shared_alpha
-                        .try_update(Ordering::Relaxed, Ordering::Relaxed, |bits| {
+                        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |bits| {
                             let current = f32::from_bits(bits);
 
                             if value > current {
@@ -1076,6 +1077,23 @@ impl Robot {
                 } else {
                     false
                 };
+
+                // #[cfg(not(target_os = "windows"))]
+                // improved_alpha = if !local_search.stop.load(Ordering::SeqCst) {
+                //     shared_alpha
+                //         .try_update(Ordering::Relaxed, Ordering::Relaxed, |bits| {
+                //             let current = f32::from_bits(bits);
+
+                //             if value > current {
+                //                 Some(value.to_bits())
+                //             } else {
+                //                 None
+                //             }
+                //         })
+                //         .is_ok();
+                // } else {
+                //     false
+                // };
 
                 (
                     mv,
@@ -1371,13 +1389,30 @@ impl Robot {
             }
         }
 
+        let qply = self.max_depth_quies - depth;
+        let allow_checks = qply < 3;
+
         if !check {
             mvs.retain(|mv| {
                 let en_passant = engine.pass == Some(mv.to)
                     && mv.from.j != mv.to.j
                     && engine.get(&mv.from).is_some_and(|p| p.kind == Type::Pawn);
 
-                engine.get(&mv.to).is_some() || mv.prom.is_some() || en_passant
+                if engine.get(&mv.to).is_some() || mv.prom.is_some() || en_passant {
+                    return true;
+                }
+
+                if allow_checks {
+                    let ctx = engine.do_mv(mv);
+
+                    let gives_check = engine.check(!cp);
+
+                    engine.undo_mv(mv, ctx);
+
+                    return gives_check;
+                }
+
+                false
             });
         }
 

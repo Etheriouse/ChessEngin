@@ -1,102 +1,99 @@
-# ♟ ChessEngin
+# ♟️ AyaEngin
 
-**ChessEngin** is a personal chess engine written in Rust, combining classical game-tree search, handcrafted position evaluation and a graphical chess application.
+**AyaEngin** is a chess programming project written in Rust. It combines a chess rules engine, a multithreaded chess AI, and an interactive graphical application built with Raylib.
 
-The project aims to explore chess programming, artificial intelligence, multithreading and performance optimization by building a chess engine from scratch, without relying on machine learning for its own decision-making.
+AyaEngin uses classical game-tree search and handcrafted position evaluation. Its move selection is independent of Stockfish, neural networks and machine learning. Stockfish is used separately as an optional analysis engine and as a reference opponent in testing.
 
-The engine can be played through its Raylib interface or controlled through the Universal Chess Interface (UCI). Stockfish can optionally provide an external evaluation for the graphical interface, independently of ChessEngin's own search.
+The project explores search algorithms, chess evaluation, concurrency, and performance optimization, with six selectable evaluation versions for controlled experiments.
 
 ## Features
 
-### Search engine
+### Search and optimization
 
 - Minimax and Alpha-Beta pruning.
-- Move ordering to improve pruning efficiency.
-- Quiescence search to reduce the horizon effect in tactical positions.
-- Incremental Zobrist hashing for position identification.
-- Transposition table to reuse previously searched positions and avoid redundant computations.
-- Parallel exploration of root moves using Rayon.
-- Adaptive search depth based on the number of remaining pieces in the graphical game mode.
-- Configurable search depth and quiescence depth limit.
+- Heuristic move ordering, including prioritization of moves stored in the transposition table.
+- Quiescence search covering captures, promotions and en passant, with legal evasions when in check before the depth limit.
+- Iterative deepening with a time budget and retention of the last completed iteration.
+- Parallel root search using Rayon, with an atomic shared alpha bound across workers.
+- Incremental Zobrist hashing and reversible moves for recursive search.
+- Shared, thread-safe transposition table for main search and quiescence, with exact scores, lower and upper bounds, depth-aware replacement and generation-based aging.
+- Distance-sensitive mate scores, normalized when stored in the transposition table.
+- Configurable depth, quiescence limit and transposition-table bucket count.
+- Search diagnostics and a built-in benchmark mode.
 
-### Position evaluation
+### Handcrafted evaluation
 
-ChessEngin uses a classical, handcrafted evaluation function with five selectable evaluation levels:
+Each evaluation version builds on the preceding approach, making it possible to measure the impact of individual improvements without maintaining separate executables.
 
-| Level | Evaluation features |
-| --- | --- |
-| 1 | Material balance |
-| 2 | Material and piece-square tables (PST) |
-| 3 | Pawn structure |
-| 4 | Piece mobility |
-| 5 | Phase-dependent positional evaluation |
+| Version | Added evaluation features |
+| :--- | :--- |
+| V1 | Material balance |
+| V2 | Piece-square tables (PST) |
+| V3 | Pawn structure: isolated, doubled, connected and passed pawns |
+| V4 | Piece mobility |
+| V5 | Opening, middlegame and endgame interpolation based on material and game progress |
+| **V6** | **King safety: pawn shield, open and semi-open files, and weighted attacks near the king** |
 
-Each successive level extends the previous approach. The most advanced evaluation blends opening, middlegame and endgame piece-square tables based on the remaining material and the progress of the game. Pawn structure includes isolated, doubled, connected and passed pawns.
+V6 scales king safety according to the opponent's remaining attacking material, reducing its influence as the game approaches an endgame.
 
-### Chess rules and board management
+The evaluation level is an algorithm selector, not an Elo setting. It can be changed through `config.toml` or the UCI `EvalLevel` option.
 
-- Legal move generation and attack detection.
-- Castling, en passant and promotion.
-- Check, checkmate and stalemate detection.
-- Position repetition tracking and fifty-move rule detection.
-- Reversible moves (`do_mv` / `undo_mv`) for recursive search.
-- Captured-piece tracking and move history.
-- FEN export and SAN / UCI-style move notation.
+### Chess rules and graphical application
 
-### Graphical interface
-
-- Resizable chessboard with piece textures.
-- Human vs engine, engine vs engine and local two-player modes.
-- Legal move indicators, last-move highlights and check indicators.
-- Premove selection and promotion interface.
-- Captured pieces grouped by type.
-- Chess clocks and game result display.
+- Legal move generation, attack detection, check, checkmate and stalemate.
+- Castling, promotion, en passant, repetition tracking and the fifty-move rule.
+- FEN export, move history and reversible board updates.
+- Human vs engine, engine vs engine and local two-player games.
+- Resizable board, piece textures, legal-move indicators, move highlights and promotion selection.
+- Premoves, chess clocks, captured pieces and game-result display.
 - Animated evaluation bar with optional Stockfish analysis.
-- Asynchronous engine search and external evaluation.
-- Debug information for game-phase evaluation.
+- Asynchronous engine search and external position analysis.
 
 ## Getting started
 
 ### Requirements
 
-- [Rust and Cargo](https://rustup.rs/) with support for Rust edition 2024 (Rust 1.85 or newer; dependencies may require a newer toolchain).
-- A native build environment compatible with the [sola-raylib](https://crates.io/crates/sola-raylib) crate.
-- [Stockfish](https://stockfishchess.org/download/) (optional, for external position analysis).
+- A recent stable [Rust toolchain and Cargo](https://rustup.rs/) supporting edition 2024 and the APIs used by the current source.
+- Native build dependencies for [sola-raylib](https://crates.io/crates/sola-raylib) on your platform.
+- [Stockfish](https://stockfishchess.org/download/) (optional, for analysis and reference matches).
+- [FastChess](https://github.com/Disservin/fastchess) and [Ordo](https://github.com/michiguel/Ordo) (optional, for engine testing).
 
-### Build and run
-
-```sh
-git clone https://github.com/Etheriouse/ChessEngin.git
-cd ChessEngin
-cargo run --release
-```
-
-Run the application from the repository root so it can locate `config.toml` and the `assets/` directory.
-
-To build the executable without launching it:
+### Build
 
 ```sh
+git clone https://github.com/Etheriouse/AyaEngin.git
+cd AyaEngin
 cargo build --release
 ```
 
-On Linux/macOS, a build optimized for the current CPU can be produced with:
+The executable is `target/release/aya_engine` on Linux/macOS and `target/release/aya_engine.exe` on Windows. Run it from the repository root so it can locate `config.toml` and `assets/`.
+
+For a CPU-specific optimized build, optionally set `RUSTFLAGS`:
 
 ```sh
 RUSTFLAGS="-C target-cpu=native" cargo build --release
 ```
 
-On Windows (PowerShell):
+On Windows PowerShell:
 
 ```powershell
 $env:RUSTFLAGS = "-C target-cpu=native"
 cargo build --release
 ```
 
-The resulting executable is located in `target/release/` (`chess_engin.exe` on Windows). Native CPU optimizations can reduce portability to other machines.
+CPU-specific binaries may not run on older processors. The release profile already enables optimization and link-time optimization (LTO).
+
+### Launch the graphical application
+
+Set `uci_protocol = false` and `bench = false` under `[engine]` in `config.toml`, then run:
+
+```sh
+cargo run --release
+```
 
 ## Configuration
 
-The application reads its settings from `config.toml` at startup. Example configuration:
+The application loads its settings from `config.toml`. Here is an example for playing against V6 with a five-second search budget per move:
 
 ```toml
 [window]
@@ -105,147 +102,212 @@ height = 900
 fps = 60
 
 [engine]
-depth = 6
-threads = 8
-search = "Quiesearch"
-max_depth_quies = 30
+depth = 8
+threads = 20
+search = "TranspositionTable"
+max_depth_quies = 20
+iterative_deepening = true
+duration = 5000
 uci_protocol = false
+bench = false
 
 [game]
 played = true
 f3 = false
 ia_play = true
 ia_self = false
-ia_level = 5
+tt_pow = 18
+ia_level = 6
 min = 40
 ```
 
-### Engine settings
+### Engine and evaluation settings
 
-| Parameter | Description |
-| --- | --- |
-| `depth` | Base search depth in plies (half-moves). |
-| `threads` | Configured CPU thread limit for the graphical search. |
-| `search` | Search algorithm. |
-| `max_depth_quies` | Maximum quiescence search depth. |
-| `uci_protocol` | Switch between the graphical application and UCI mode. |
-| `ia_level` | Evaluation function level (1–5), not an Elo rating. |
+| Setting | Description |
+| :--- | :--- |
+| `depth` | Fixed search depth in plies (half-moves). |
+| `threads` | CPU thread budget for graphical and benchmark modes; the application reserves one thread when possible. |
+| `search` | Search algorithm (see below). |
+| `max_depth_quies` | Maximum quiescence depth. |
+| `iterative_deepening` | Enable time-budgeted iterative deepening in normal play. |
+| `duration` | Search budget in milliseconds when iterative deepening is used. |
+| `uci_protocol` | Start in UCI mode instead of the graphical application. |
+| `bench` | Run the built-in search benchmark instead of the GUI when UCI is disabled. |
+| `tt_pow` | Transposition-table bucket count exponent: `2^tt_pow`. |
+| `ia_level` | Evaluation version, from 1 to 6. |
 
-Search algorithm identifiers (case-sensitive):
+The transposition table uses dynamically allocated buckets, so `tt_pow` does not specify a hard memory limit. Monitor memory usage when increasing the setting. The UCI entry point currently runs before the graphical thread-pool setup, so its Rayon thread count is not controlled by `threads` in the same way.
+
+Supported search identifiers (case-sensitive, matching the Rust enum):
 
 | Identifier | Search approach |
-| --- | --- |
+| :--- | :--- |
 | `Minmax` | Classical Minimax |
 | `AlphaBeta` | Minimax with Alpha-Beta pruning |
 | `Orderring` | Alpha-Beta with move ordering |
-| `Quiesearch` | Ordered search with quiescence search |
-| `TranspositionTable` | Search with a Zobrist-keyed transposition table |
+| `Quiesearch` | Ordered search with quiescence |
+| `TranspositionTable` | Advanced search with a shared transposition table and root alpha |
 
-The identifiers intentionally follow the Rust enum naming. Search depth can have a substantial impact on runtime; lower depths are recommended for shorter time controls.
+`TranspositionTable` is the recommended algorithm for competitive testing and timed play.
 
-### Game modes
+### Game modes and controls
 
 | Mode | `ia_play` | `ia_self` |
-| --- | --- | --- |
+| :--- | :---: | :---: |
 | Human vs engine | `true` | `false` |
 | Engine vs engine | `false` | `true` |
 | Human vs human | `false` | `false` |
 
-`played` selects the human player's color (`true` for White, `false` for Black). `min` sets the starting clock in minutes per side, and `f3` enables game-phase debug information. The two AI mode flags must not both be enabled.
-
-### Controls
+Set `played = true` for White or `false` for Black. `min` sets the starting clock in minutes per side; `f3` enables game-phase debugging. The two AI mode flags are mutually exclusive.
 
 | Input | Action |
-| --- | --- |
-| Left click | Select a piece, choose a destination or select a promotion piece |
-| Right click | Cancel a selection or premove |
+| :--- | :--- |
+| Left click | Select a piece, destination or promotion piece |
+| Right click | Cancel selection or premove |
 | R | Restart after the game ends |
 
 ## UCI mode
 
-ChessEngin includes a basic implementation of the Universal Chess Interface, allowing external chess tools to communicate with the engine through standard input and output.
+AyaEngin implements the Universal Chess Interface for external chess GUIs and automated engine tournaments.
 
-Enable UCI mode in `config.toml`:
+Under `[engine]`, set `uci_protocol = true`, `bench = false` and preferably `search = "TranspositionTable"`. Then run the release executable from the repository root.
 
-```toml
-uci_protocol = true
-```
-
-Then run `cargo run --release` from the repository root, or configure an external chess GUI to launch the compiled executable with the repository root as its working directory.
-
-Example UCI session (commands sent to the engine):
+Example interactive session (send each command separately and wait for `bestmove` before starting another search):
 
 ```text
 uci
 isready
+setoption name EvalLevel value 6
 ucinewgame
 position startpos moves e2e4 e7e5
-go depth 6
+go depth 7
 ```
 
-The engine responds to the handshake and returns a `bestmove` in coordinate notation. Send `quit` to exit.
+For a fixed one-second search:
 
-The current UCI interface focuses on fixed-depth search and positions reconstructed from the standard starting position. Arbitrary FEN imports, full UCI time controls, configurable UCI options and interruptible search are not yet supported.
+```text
+go movetime 1000
+```
 
-## Optional Stockfish integration
+For a game with 60 seconds per side and a 600 ms increment:
 
-Stockfish is used as an independent reference for the graphical evaluation bar. It receives the current position in FEN format and analyzes it in a separate thread. If the external analysis fails, the interface falls back to ChessEngin's own evaluation.
+```text
+go wtime 60000 btime 60000 winc 600 binc 600
+```
 
-The current implementation looks for the Stockfish executable at:
+### Supported commands and options
 
-| Platform | Executable |
-| --- | --- |
+| Command / option | Purpose |
+| :--- | :--- |
+| `uci`, `isready`, `ucinewgame`, `quit` | Initialization and lifecycle |
+| `position startpos [moves ...]` | Reconstruct a position from the standard starting board |
+| `go depth N` | Search to a fixed maximum depth |
+| `go movetime N` | Search for a fixed time in milliseconds |
+| `go wtime ... btime ... winc ... binc ...` | Clock-based search with increments |
+| `movestogo` | Optional number of moves until the next time control |
+| `go infinite`, `stop` | Start and interrupt an analysis search |
+| `setoption name EvalLevel value N` | Select V1–V6 |
+| `setoption name Clear Hash` | Discard the cached search table |
+
+Time-controlled searches automatically use iterative deepening. The clock-based allocator estimates a move budget from the remaining time, moves to go (30 by default), and 75% of the increment, with a small safety margin.
+
+The UCI worker shares the transposition table between compatible searches and invalidates it on relevant changes, including evaluation version, root side or a new game. The current implementation also discards it after interrupted searches when reuse cannot be guaranteed.
+
+### Current UCI limitations
+
+- Arbitrary FEN imports are not yet supported; the standard starting FEN is accepted.
+- `nodes`, `mate`, `searchmoves` and pondering are not implemented as search limits.
+- Search reporting contains depth, elapsed time and the first move of the principal variation, but not a full PV or `score cp` / `score mate` output yet.
+- Standard UCI `Threads` and `Hash` options are not exposed.
+- Clock allocation and interrupt handling are still being refined; use a time margin in tournament managers.
+
+## Testing and performance
+
+### Built-in benchmarks
+
+Set `uci_protocol = false`, `bench = true` and `iterative_deepening = false` for fixed-depth comparisons. The benchmark entry point compares search algorithms, skipping slower algorithms at higher depths.
+
+```sh
+cargo run --release
+cargo test --release
+```
+
+Search diagnostics include completed depth, main-search and quiescence nodes, NPS, elapsed time, Alpha-Beta cutoffs, TT probes and hits, cutoff rates, stored entries, generations and estimated TT memory usage. Compare equivalent positions, time controls and evaluation versions; timing and node counters are still under refinement.
+
+### Automated engine matches
+
+[FastChess](https://github.com/Disservin/fastchess) can compare two evaluation versions using the same compiled executable. [Ordo](https://github.com/michiguel/Ordo) can estimate their relative strength from the resulting PGN.
+
+Example Linux match from the repository root (UCI mode enabled):
+
+```bash
+ENGINE="$(pwd)/target/release/aya_engine"
+OPENINGS="$(pwd)/openings/openings.pgn"
+
+fastchess \
+    -engine name=AyaEngin-V5 cmd="$ENGINE" option.EvalLevel=5 \
+    -engine name=AyaEngin-V6 cmd="$ENGINE" option.EvalLevel=6 \
+    -engine name=Stockfish1850 cmd=/usr/games/stockfish \
+        option.UCI_LimitStrength=true option.UCI_Elo=1850 \
+        option.Threads=1 option.Hash=64 \
+    -each proto=uci tc=60+0.6 timemargin=500 \
+    -tournament roundrobin \
+    -openings file="$OPENINGS" format=pgn order=sequential plies=8 \
+    -rounds 5 -games 2 -repeat -concurrency 1 \
+    -pgnout file=tournament.pgn append=false
+```
+
+Adjust the Stockfish and opening-book paths to your installation (some checkouts use a root-level `openings.pgn`). Verify that the Stockfish version supports the requested `UCI_Elo`.
+
+```sh
+ordo -p tournament.pgn -a 1850 -A Stockfish1850 -D \
+    -s 1000 -o ratings.txt -c ratings.csv
+```
+
+Use paired openings with reversed colors, identical time controls and a sufficiently large number of games. The built-in `run.sh` is a separate example tournament workflow; check its configured levels, paths and cadence before running it.
+
+### Preliminary playing-strength results
+
+A development tournament on **December 10, 2026** compared V5 and V6 against Stockfish configured at nominal Elo levels 1700, 1850, 2000, 2150 and 2300. The engines also played against each other, for 44 games in total at 60 seconds + 0.6 seconds per move.
+
+| Evaluation | Games | Points | Score | Local Ordo estimate |
+| :--- | ---: | ---: | ---: | ---: |
+| V5 | 24 | 4.5 | 18.75% | 1660.7 |
+| V6 | 24 | 9.5 | 39.58% | 1850.0 |
+
+The preliminary rating difference is **+189.3 Elo** in favor of V6. In the direct four-game comparison, V6 scored 2.5/4.
+
+These are experimental local ratings, not certified FIDE, Chess.com or CCRL ratings. The sample is small, no confidence intervals were obtained, and Ordo required a forced calculation because Stockfish2300 won every game. The undefeated reference was not retained at its nominal fixed rating in the final output. Further matches are needed to confirm the improvement.
+
+## Optional Stockfish analysis
+
+The graphical evaluation bar can use a separate Stockfish process. AyaEngin exports the board as FEN, requests a 500 ms search and converts the returned score to White's perspective. The GUI can fall back to its own evaluation if external analysis fails.
+
+The executable path is defined by `STOCKFISH_PATH` in [`src/engine.rs`](src/engine.rs):
+
+| Platform | Default path |
+| :--- | :--- |
 | Windows | `C:\Stockfish\stockfish.exe` |
-| Linux/macOS | `stockfish` (available in `PATH`) |
+| Linux/macOS | `stockfish` in `PATH` |
 
-If necessary, adjust `STOCKFISH_PATH` in `src/engine.rs` to match your installation. On Linux, a package-manager installation may place the executable in `/usr/games/stockfish`.
-
-Stockfish is not required for ChessEngin's move selection. The engine's own search remains independent of Stockfish and its NNUE evaluation.
+Adjust this constant if needed. Stockfish is never required for AyaEngin's own move selection.
 
 ## Project structure
 
 ```text
-ChessEngin/
-├── assets/           # Chess piece textures and graphical resources
+AyaEngin/
+├── assets/           # Graphical resources and chess piece textures
 ├── src/
-│   ├── main.rs       # Application startup and game loop
-│   ├── chess.rs      # Piece, position and move-related primitives
-│   ├── engine.rs     # Board state, chess rules, move generation and hashing
-│   ├── robot.rs      # Search algorithms and handcrafted evaluation
-│   ├── interface.rs  # Raylib graphical interface and input handling
-│   ├── config.rs     # TOML configuration structures
-│   ├── uci.rs        # Universal Chess Interface
-│   └── benchmark.rs  # Search and evaluation benchmarks
-├── Cargo.toml        # Dependencies and build profiles
-└── config.toml       # Runtime configuration
+│   ├── main.rs       # Entry point, mode selection and application loop
+│   ├── chess.rs      # Chess primitives and piece definitions
+│   ├── engine.rs     # Board state, rules, moves, hashing and FEN export
+│   ├── robot.rs      # Search algorithms and evaluation V1–V6
+│   ├── table.rs      # Shared transposition table and entry management
+│   ├── interface.rs  # Raylib GUI and user interactions
+│   ├── config.rs     # Runtime configuration structures
+│   ├── uci.rs        # UCI commands, time allocation and search workers
+│   └── bench.rs      # Search benchmarks
+├── Cargo.toml        # Dependencies and release build profile
+├── config.toml       # Runtime settings
+└── run.sh            # FastChess / Ordo tournament workflow
 ```
-
-## Testing and performance
-
-Run the Rust test suite with:
-
-```sh
-cargo test --release
-```
-
-The project includes Perft functionality for testing move generation and benchmark helpers for comparing evaluation and search implementations.
-
-Graphical engine searches report search depth, elapsed time, nodes per second (NPS), main-search node count and quiescence node count. The release build enables compiler optimization, link-time optimization (LTO) and a single code generation unit.
-
-Performance depends on the position, evaluation level, search algorithm, hardware and configured depth. No verified Elo rating is currently claimed.
-
-## Roadmap
-
-- [ ] Iterative deepening and reliable time management.
-
-## Technologies
-
-- [Rust](https://www.rust-lang.org/) — engine and application logic.
-- [Raylib / sola-raylib](https://crates.io/crates/sola-raylib) — graphical interface.
-- [Rayon](https://crates.io/crates/rayon) — parallel computation.
-- [Serde](https://serde.rs/) and [TOML](https://crates.io/crates/toml) — configuration.
-- [Stockfish](https://stockfishchess.org/) — optional external analysis.
-
-## Project history
-
-ChessEngin originally began in C++, was explored in Java, and was subsequently rebuilt in Rust. It is an ongoing personal project dedicated to understanding how chess engines work, from move generation to search efficiency and positional evaluation.
