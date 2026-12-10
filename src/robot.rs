@@ -2,7 +2,7 @@ use std::{
     println,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU32, Ordering},
     },
     thread::{self, JoinHandle},
     time::Duration,
@@ -1025,7 +1025,7 @@ impl Robot {
         camp: bool,
     ) -> Option<Move> {
         self.node_visit += 1;
-        let alpha = -f32::INFINITY;
+        let alpha_ = -f32::INFINITY;
         let beta = f32::INFINITY;
 
         let mut moves = engine.legal_moves(camp, false);
@@ -1035,12 +1035,16 @@ impl Robot {
         let search = &*self;
         let chess = &*engine;
 
+        let shared_alpha = AtomicU32::new(alpha_.to_bits());
+
         let result: Vec<_> = moves
             .into_par_iter()
             .map(|mv| {
                 let mut local_engin = (*chess).clone();
                 let mut local_search = (*search).clone();
                 local_search.reset_stats();
+
+                let alpha = f32::from_bits(shared_alpha.load(Ordering::Relaxed));
 
                 let ctx = local_engin.do_mv(&mv);
 
@@ -1052,6 +1056,7 @@ impl Robot {
                     camp,
                     alpha,
                     beta,
+                    Some(&shared_alpha),
                 );
 
                 local_engin.undo_mv(&mv, ctx);
@@ -1100,11 +1105,17 @@ impl Robot {
         camp: bool,
         mut alpha: f32,
         mut beta: f32,
+        shared_alpha: Option<&AtomicU32>,
     ) -> f32 {
         if self.stop.load(Ordering::SeqCst) {
             return -1.0;
         }
         self.node_visit += 1;
+        if cp != camp {
+            if let Some(shared) = shared_alpha {
+                alpha = alpha.max(f32::from_bits(shared.load(Ordering::Relaxed)));
+            }
+        }
         let mut reach = if cp == camp {
             -f32::INFINITY
         } else {
@@ -1169,11 +1180,21 @@ impl Robot {
         for to_mv in mvs {
             let ctx = engine.do_mv(&to_mv);
 
-            let value = self.tt_quiescence_(depth - 1, ply + 1, engine, !cp, camp, alpha, beta);
+            let value =
+                self.tt_quiescence_(depth - 1, ply + 1, engine, !cp, camp, alpha, beta, None);
+            if self.stop.load(Ordering::SeqCst) {
+                engine.undo_mv(&to_mv, ctx);
+                return -1.0;
+            }
 
             if cp != camp {
                 // min node
                 beta = beta.min(value);
+
+                if let Some(shared) = shared_alpha {
+                    alpha = alpha.max(f32::from_bits(shared.load(Ordering::Relaxed)));
+                }
+
                 if alpha >= beta {
                     engine.undo_mv(&to_mv, ctx);
                     self.tt_stores += 1;
