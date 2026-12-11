@@ -28,6 +28,7 @@ pub struct GameConfig {
     pub ia_play: bool,
     pub ia_self: bool,
     pub tt_pow: usize,
+    pub bucket_size: usize,
     pub ia_level: u8,
     pub min: u64,
 }

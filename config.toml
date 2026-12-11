@@ -15,7 +15,7 @@ search = "TranspositionTable"
 max_depth_quies = 20
 iterative_deepening = true
 # duration in ms
-duration = 5000
+duration = 60000
 # uci protocol ignore all option here
 uci_protocol = false
 bench = false
@@ -30,5 +30,7 @@ ia_self = false
 
 # size of transpo table 2^tt_pow
 tt_pow = 18
+bucket_size = 8
+
 ia_level = 6
 min = 120

@@ -23,7 +23,7 @@ fn pawn(chess: &mut Engine, white: bool, pos: &str) {
 
 // À ADAPTER : remplacer par l'appel à ton evaluate_v2().
 fn eval(chess: &Engine, camp: bool) -> f32 {
-    let robot = Robot::level(3, 1, 1);
+    let robot = Robot::level(3, 1, 1, 1);
     return robot.evaluate_v3(chess, camp);
 }
 

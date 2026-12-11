@@ -117,6 +117,7 @@ f3 = false
 ia_play = true
 ia_self = false
 tt_pow = 18
+bucket_size = 8
 ia_level = 6
 min = 40
 ```
@@ -134,6 +135,7 @@ min = 40
 | `uci_protocol` | Start in UCI mode instead of the graphical application. |
 | `bench` | Run the built-in search benchmark instead of the GUI when UCI is disabled. |
 | `tt_pow` | Transposition-table bucket count exponent: `2^tt_pow`. |
+| `bucket_size` | Transposition-table bucket limit size: `bucket_size`. |
 | `ia_level` | Evaluation version, from 1 to 6. |
 
 The transposition table uses dynamically allocated buckets, so `tt_pow` does not specify a hard memory limit. Monitor memory usage when increasing the setting. The UCI entry point currently runs before the graphical thread-pool setup, so its Rayon thread count is not controlled by `threads` in the same way.

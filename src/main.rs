@@ -31,6 +31,7 @@ mod robot;
 mod table;
 mod uci;
 mod bench;
+mod api;
 
 fn main() {
     let content = fs::read_to_string("config.toml").expect("Impossible de lire la configuration");
@@ -64,6 +65,7 @@ fn main() {
         config.game.ia_level,
         config.engine.max_depth_quies,
         config.game.tt_pow,
+        config.game.bucket_size
     );
 
     if config.engine.bench {

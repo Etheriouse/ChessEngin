@@ -235,6 +235,7 @@ impl UniversalChessInterface {
                 self.config.game.ia_level,
                 self.config.engine.max_depth_quies,
                 self.config.game.tt_pow,
+                self.config.game.bucket_size
             ));
             self.tt_camp = Some(camp);
         }

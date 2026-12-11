@@ -52,7 +52,7 @@ pub enum TypeSearch {
 }
 
 impl Robot {
-    pub fn level(l: u8, max_q: u64, tt_len: usize) -> Self {
+    pub fn level(l: u8, max_q: u64, tt_len: usize, bucket_size: usize) -> Self {
         Self {
             level: l,
             node_visit: 0,
@@ -66,7 +66,7 @@ impl Robot {
             tt_hits: 0,
             tt_read: 0,
             tt_stores: 0,
-            tt: Arc::new(TranspositionTable::new(tt_len)),
+            tt: Arc::new(TranspositionTable::new(tt_len, bucket_size)),
             stop: Arc::new(AtomicBool::new(false)),
         }
     }
