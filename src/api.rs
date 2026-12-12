@@ -1,5 +1,8 @@
 use rayon::ThreadPool;
-use std::sync::Mutex;
+use std::{
+    sync::{Arc, Mutex},
+    thread::JoinHandle,
+};
 
 use crate::{
     chess::Pos,
@@ -11,12 +14,13 @@ use crate::{
 #[derive(uniffi::Object)]
 pub struct Api {
     state: Mutex<ApiState>,
-    tp: ThreadPool,
+    tp: Arc<ThreadPool>,
 }
 
 struct ApiState {
     chess: Engine,
     robot: Robot,
+    handle: Option<JoinHandle<Option<Move>>>,
     conf: Config,
 }
 
@@ -33,6 +37,9 @@ pub enum ApiErr {
 
     #[error("The given fen is incorrect")]
     IncorectFen,
+
+    #[error("No search was run befoire")]
+    NoSearchRun,
 }
 
 #[uniffi::export]
@@ -50,10 +57,12 @@ impl Api {
         println!("Threads disponibles : {}", cores);
         println!("{}", cores.saturating_sub(1).max(1));
 
-        let tp = rayon::ThreadPoolBuilder::new()
-            .num_threads(threads)
-            .build()
-            .map_err(|_| ApiErr::ThreadPoolCreation)?;
+        let tp = Arc::new(
+            rayon::ThreadPoolBuilder::new()
+                .num_threads(threads)
+                .build()
+                .map_err(|_| ApiErr::ThreadPoolCreation)?,
+        );
 
         Ok(Self {
             state: Mutex::new(ApiState {
@@ -65,6 +74,7 @@ impl Api {
                     conf.bucket_size,
                 ),
                 conf,
+                handle: None,
             }),
             tp,
         })
@@ -114,12 +124,12 @@ impl Api {
         self.state.lock().unwrap().chess.undo()
     } //Annuler un coup
 
-    pub fn load_fen(&self, fen: String) -> Result<(), ApiErr>{
+    pub fn load_fen(&self, fen: String) -> Result<(), ApiErr> {
         self.state.lock().unwrap().chess.load_fen(&fen)
     } //Charger une position
 
     pub fn get_fen(&self) -> String {
-        self.state.lock().unwrap().chess.get_fen()
+        self.state.lock().unwrap().chess.to_fen()
     } //Exporter une position
 
     pub fn get_pgn(&self) -> String {
@@ -130,9 +140,25 @@ impl Api {
         self.state.lock().unwrap().chess.history(notation)
     } //Historique des coups
 
-    pub fn search(&self) {} //Chercher le meilleur coup
+    pub fn search(&self, white: bool) {
+        let chess = &mut self.state.lock().unwrap().chess;
+        let conf = &self.state.lock().unwrap().conf;
+        self.state.lock().unwrap().handle = Some(
+            self.state
+                .lock()
+                .unwrap()
+                .robot
+                .infinite_iterative_deepening(chess, white, conf.search, &self.tp),
+        );
+    } //Chercher le meilleur coup
 
-    pub fn stop_search(&self) {} //Interrompre la recherche
+    pub fn stop_search(&self) -> Result<Option<Move>, ApiErr> {
+        if let Some(handle) = self.state.lock().unwrap().handle.take() {
+            Ok(self.state.lock().unwrap().robot.stop_infinite(handle))
+        } else {
+            Err(ApiErr::NoSearchRun)
+        }
+    } //Interrompre la recherche
 
     pub fn set_config(&self, config: Config) {
         self.state.lock().unwrap().conf = config;

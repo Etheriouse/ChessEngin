@@ -1,14 +1,12 @@
 use std::{
-    println,
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicU32, Ordering},
     },
     thread::{self, JoinHandle},
-    time::Duration,
 };
 
-use rayon::prelude::*;
+use rayon::{ThreadPool, prelude::*};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -40,9 +38,11 @@ pub struct Robot {
     tt_stores: u64,  // num of store
     pub tt: Arc<TranspositionTable>,
     pub stop: Arc<AtomicBool>,
+    last_color_search: bool,
+    last_type_search: TypeSearch,
 }
 
-#[derive(Clone, Copy, Deserialize, Serialize, Debug, uniffi::Enum)]
+#[derive(Clone, Copy, Deserialize, Serialize, Debug, uniffi::Enum, Eq, PartialEq)]
 pub enum TypeSearch {
     Minmax,
     AlphaBeta,
@@ -52,7 +52,12 @@ pub enum TypeSearch {
 }
 
 impl Robot {
-    pub fn new(evaluation_level: u64, depth_quiesearch: u64, tt_size_pow_2: u64, bucket_size: u64) -> Self {
+    pub fn new(
+        evaluation_level: u64,
+        depth_quiesearch: u64,
+        tt_size_pow_2: u64,
+        bucket_size: u64,
+    ) -> Self {
         Self {
             level: evaluation_level as u8,
             node_visit: 0,
@@ -66,124 +71,71 @@ impl Robot {
             tt_hits: 0,
             tt_read: 0,
             tt_stores: 0,
-            tt: Arc::new(TranspositionTable::new(tt_size_pow_2 as usize, bucket_size as usize)),
+            tt: Arc::new(TranspositionTable::new(
+                tt_size_pow_2 as usize,
+                bucket_size as usize,
+            )),
             stop: Arc::new(AtomicBool::new(false)),
+            last_color_search: true,
+            last_type_search: TypeSearch::TranspositionTable,
         }
     }
 
-    pub fn search(
+    pub fn infinite_iterative_deepening(
         &mut self,
-        depth: u8,
-        duration: Duration,
         engine: &mut Engine,
-        camp: bool,
+        white: bool,
         which: TypeSearch,
-        iterative: bool,
+        tp_: &Arc<ThreadPool>,
     ) -> JoinHandle<Option<Move>> {
-        if iterative {
-            self.iterative_deepening(duration, engine, camp, which)
+
+        if self.last_color_search != white || self.last_type_search != which {
+            self.tt.clear();
         } else {
-            self.search_(depth, engine, camp, which)
+            self.tt.next_generation();
         }
-    }
 
-    pub fn search_(
-        &mut self,
-        depth: u8,
-        engine: &mut Engine,
-        camp: bool,
-        which: TypeSearch,
-    ) -> JoinHandle<Option<Move>> {
-        self.tt.next_generation();
-
+        self.last_color_search = white;
+        self.last_type_search = which;
+        
         let mut search = (*self).clone();
         let mut engine = (*engine).clone();
-
-        // let piece_count = engine.board.iter().filter(|p| p.is_some()).count() as u32;
-
-        // let adapt_depth = self.adaptive_depth(depth.into(), piece_count) as u8;
-        // let adapt_quies_depth =
-        //     self.adaptive_quies_depth(search.max_depth_quies as u32, piece_count);
-        // search.max_depth_quies = adapt_quies_depth as u64;
-        let adapt_depth = depth;
-
-        let handle = thread::spawn(move || {
-            let start = std::time::Instant::now();
-            let m = match which {
-                TypeSearch::Minmax => search.minmax(adapt_depth, &mut engine, camp),
-                TypeSearch::AlphaBeta => search.alpha_beta(adapt_depth, &mut engine, camp),
-                TypeSearch::Orderring => search.orderring(adapt_depth, &mut engine, camp),
-                TypeSearch::Quiesearch => search.quiescence(adapt_depth, 0, &mut engine, camp),
-                TypeSearch::TranspositionTable => {
-                    search.tt_quiescence(adapt_depth, 0, &mut engine, camp)
-                }
-            };
-
-            search.print_search_stats(adapt_depth, start.elapsed(), which, &m);
-            m
-        });
-        handle
-    }
-
-    pub fn iterative_deepening(
-        &mut self,
-        duration: Duration,
-        engine: &mut Engine,
-        camp: bool,
-        which: TypeSearch,
-    ) -> JoinHandle<Option<Move>> {
-        self.tt.next_generation();
-
-        let mut search = (*self).clone();
-        let mut engine = (*engine).clone();
-
-        search.reset_stats();
         search.stop.store(false, Ordering::SeqCst);
-        let stop = Arc::clone(&search.stop);
-
-        let handle = thread::spawn(move || {
-            let handle_search = thread::spawn(move || {
-                let mut bestmove = None;
-                let mut depth = 1;
-                let mut start;
-                loop {
-                    start = std::time::Instant::now();
-                    let bm = match which {
-                        TypeSearch::Minmax => search.minmax(depth, &mut engine, camp),
-                        TypeSearch::AlphaBeta => search.alpha_beta(depth, &mut engine, camp),
-                        TypeSearch::Orderring => search.orderring(depth, &mut engine, camp),
-                        TypeSearch::Quiesearch => search.quiescence(depth, 0, &mut engine, camp),
-                        TypeSearch::TranspositionTable => {
-                            search.tt_quiescence(depth, 0, &mut engine, camp)
-                        }
-                    };
-                    if search.stop.load(Ordering::SeqCst) {
-                        break;
+        let tp = Arc::clone(tp_);
+        thread::spawn(move || {
+            let mut bestmove = None;
+            let mut depth = 1;
+            loop {
+                let bm = match which {
+                    TypeSearch::Minmax => search.minmax(depth, &mut engine, white, &tp),
+                    TypeSearch::AlphaBeta => search.alpha_beta(depth, &mut engine, white, &tp),
+                    TypeSearch::Orderring => search.orderring(depth, &mut engine, white, &tp),
+                    TypeSearch::Quiesearch => search.quiescence(depth, 0, &mut engine, white, &tp),
+                    TypeSearch::TranspositionTable => {
+                        search.tt_quiescence(depth, 0, &mut engine, white, &tp)
                     }
-                    bestmove = bm;
-                    depth += 1;
+                };
+                if search.stop.load(Ordering::SeqCst) {
+                    break;
                 }
-
-                println!("Depth reached: {}", depth);
-                println!("Depth completed: {}", depth - 1);
-                search.print_search_stats(depth - 1, start.elapsed(), which, &bestmove);
-
-                bestmove
-            });
-
-            thread::sleep(duration);
-            stop.store(true, Ordering::SeqCst);
-
-            match handle_search.join() {
-                Ok(bestmove) => bestmove,
-                Err(err) => {
-                    eprintln!("{:?}", err);
-                    None
-                }
+                bestmove = bm;
+                depth += 1;
             }
-        });
 
-        handle
+            bestmove
+        })
+    }
+
+    pub fn stop_infinite(&mut self, handle: JoinHandle<Option<Move>>) -> Option<Move> {
+        let stop = Arc::clone(&self.stop);
+        stop.store(true, Ordering::SeqCst);
+        match handle.join() {
+            Ok(bestmove) => bestmove,
+            Err(err) => {
+                eprintln!("{:?}", err);
+                None
+            }
+        }
     }
 
     pub fn reset_stats(&mut self) {
@@ -202,195 +154,36 @@ impl Robot {
         self.tt_stores = 0;
     }
 
-    pub fn format_compact<T: ToString>(value: T) -> String {
-        let raw = value.to_string();
-
-        let Ok(n) = raw.parse::<f64>() else {
-            return raw;
-        };
-
-        let (divisor, suffix) = match n.abs() {
-            x if x >= 1e12 => (1e12, " Bn"),
-            x if x >= 1e9 => (1e9, " Md"),
-            x if x >= 1e6 => (1e6, " M"),
-            _ => return Self::format_number(value),
-        };
-
-        let formatted = format!("{:.2}", n / divisor);
-
-        format!(
-            "{}{}",
-            formatted.trim_end_matches('0').trim_end_matches('.'),
-            suffix
-        )
-    }
-
-    fn format_number<T: ToString>(value: T) -> String {
-        let s = value.to_string();
-        let (integer, decimal) = s.split_once('.').unwrap_or((&s, ""));
-
-        let mut result = String::new();
-
-        for (i, c) in integer.chars().rev().enumerate() {
-            if i > 0 && i % 3 == 0 && c != '-' {
-                result.push(' ');
-            }
-
-            result.push(c);
-        }
-
-        let mut result: String = result.chars().rev().collect();
-
-        if !decimal.is_empty() {
-            result.push('.');
-            result.push_str(decimal);
-        }
-
-        result
-    }
-
-    fn print_search_stats(
-        &self,
+    pub fn minmax(
+        &mut self,
         depth: u8,
-        elapsed: std::time::Duration,
-        which: TypeSearch,
-        bestmove: &Option<Move>,
-    ) {
-        let total = self.node_visit + self.node_quisearch_visit;
-        let seconds = elapsed.as_secs_f64();
-        let nps = total as f64 / seconds.max(f64::EPSILON);
-
-        let percent = |a: u64, b: u64| -> f64 { a as f64 / b.max(1) as f64 * 100.0 };
-
-        let fmt = Self::format_compact::<u64>;
-        let cut_total = self.alpha_cut + self.beta_cut;
-
-        println!("\n========== SEARCH STATS ==========");
-        println!("Algorithm          : {:?}", which);
-        println!("Evaluation level   : {}", self.level);
-        println!("Best move          : {:?}", bestmove);
-        println!("Search time        : {:.3}s", seconds);
-
-        println!("\n--------------- DEPTH ------------");
-        println!("Search depth       : {}", depth);
-        println!("Quiescence limit   : {}", self.max_depth_quies);
-        println!("Quiescence reached : {}", self.max_depth_reached_q);
-        println!("Quiescence max hit : {}", fmt(self.hit_depth_quies));
-
-        println!("\n--------------- NODES ------------");
-        println!("Total nodes        : {}", fmt(total));
-        println!("Search nodes       : {}", fmt(self.node_visit));
-        println!("Quiescence nodes   : {}", fmt(self.node_quisearch_visit));
-        println!(
-            "Quiescence ratio   : {:.2}%",
-            percent(self.node_quisearch_visit, total)
-        );
-        println!("Nodes per second   : {}", fmt(nps as u64));
-        println!(
-            "Time per node      : {:.3} us",
-            seconds * 1_000_000.0 / total.max(1) as f64
-        );
-
-        println!("\n------------- ALPHA BETA ---------");
-        println!("Alpha cutoffs      : {}", fmt(self.alpha_cut));
-        println!("Beta cutoffs       : {}", fmt(self.beta_cut));
-        println!("Total cutoffs      : {}", fmt(cut_total));
-        println!("Cutoffs / nodes    : {:.2}%", percent(cut_total, total));
-
-        if matches!(which, TypeSearch::TranspositionTable) {
-            println!("\n--------- TRANSPOSITION TABLE ----");
-            println!("TT pow             : 2^{}", self.tt.tt_pow);
-            println!(
-                "TT sizes           : {}",
-                fmt((2 as u64).pow(self.tt.tt_pow as u32))
-            );
-            println!(
-                "TT entries         : {}",
-                Self::format_compact(self.tt.len())
-            );
-
-            println!(
-                "TT entry size      : {} bytes",
-                std::mem::size_of::<Entry>()
-            );
-
-            println!(
-                "TT memory          : {:.2} MiB",
-                self.tt.memory_usage() as f64 / 1048576.0
-            );
-            println!("TT probes          : {}", fmt(self.tt_read));
-            println!("TT hits            : {}", fmt(self.tt_hits));
-            println!(
-                "TT misses          : {}",
-                fmt(self.tt_read.saturating_sub(self.tt_hits))
-            );
-            println!("TT cutoffs         : {}", fmt(self.tt_cutoffs));
-            println!("TT stores attempts : {}", fmt(self.tt_stores));
-
-            println!(
-                "TT hit rate        : {:.2}%",
-                percent(self.tt_hits, self.tt_read)
-            );
-            println!(
-                "TT cutoff / hits   : {:.2}%",
-                percent(self.tt_cutoffs, self.tt_hits)
-            );
-            println!(
-                "TT cutoff / probes : {:.2}%",
-                percent(self.tt_cutoffs, self.tt_read)
-            );
-            println!("TT generation      : {}", self.tt.generation());
-        }
-
-        println!("==================================\n");
-    }
-
-    pub fn minmax(&mut self, depth: u8, engine: &mut Engine, camp: bool) -> Option<Move> {
-        // let mut best = None;
-        // let mut reach = -f32::INFINITY;
-        // for i in 0..SIZE {
-        //     for j in 0..SIZE {
-        //         let from = Pos::is(i, j);
-        //         match engine.get(&from) {
-        //             Some(piece) => {
-        //                 if !(piece.color ^ camp) {
-        //                     for to_mv in engine.moves(&from, false) {
-        //                         let ctx = engine.do_mv(&to_mv);
-        //                         let tmp = self.minmax_(depth - 1, engine, !camp, camp);
-        //                         if best.is_none() || tmp > reach {
-        //                             best = Some(to_mv);
-        //                             reach = reach.max(tmp);
-        //                         }
-        //                         engine.undo_mv(&to_mv, ctx);
-        //                     }
-        //                 }
-        //             }
-        //             None => continue,
-        //         }
-        //     }
-        // }
-        // return best;
-
+        engine: &mut Engine,
+        camp: bool,
+        tp: &ThreadPool,
+    ) -> Option<Move> {
         let moves = engine.legal_moves(camp, false);
 
         let search = &*self;
         let chess = &*engine;
 
-        let result: Vec<_> = moves
-            .into_par_iter()
-            .map(|mv| {
-                let mut local_engin = (*chess).clone();
-                let mut local_search = (*search).clone();
-                local_search.reset_stats();
-                let ctx = local_engin.do_mv(&mv);
+        let result: Vec<_> = tp.install(|| {
+            moves
+                .into_par_iter()
+                .map(|mv| {
+                    let mut local_engin = (*chess).clone();
+                    let mut local_search = (*search).clone();
+                    local_search.reset_stats();
+                    let ctx = local_engin.do_mv(&mv);
 
-                let value = local_search.minmax_(depth - 1, &mut local_engin, !camp, camp);
+                    let value = local_search.minmax_(depth - 1, &mut local_engin, !camp, camp);
 
-                local_engin.undo_mv(&mv, ctx);
+                    local_engin.undo_mv(&mv, ctx);
 
-                (mv, value, local_search.node_visit)
-            })
-            .collect();
+                    (mv, value, local_search.node_visit)
+                })
+                .collect()
+        });
+
         if !self.stop.load(Ordering::SeqCst) {
             self.node_visit = result.iter().map(|r| r.2).sum();
         }
@@ -455,35 +248,13 @@ impl Robot {
         return reach;
     }
 
-    pub fn alpha_beta(&mut self, depth: u8, engine: &mut Engine, camp: bool) -> Option<Move> {
-        // let mut best = None;
-        // let mut reach = -f32::INFINITY;
-        // let alpha = -f32::INFINITY;
-        // let beta = f32::INFINITY;
-        // for i in 0..SIZE {
-        //     for j in 0..SIZE {
-        //         let from = Pos::is(i, j);
-        //         match engine.get(&from) {
-        //             Some(piece) => {
-        //                 if !(piece.color ^ camp) {
-        //                     for to_mv in engine.moves(&from, false) {
-        //                         let ctx = engine.do_mv(&to_mv);
-        //                         let tmp =
-        //                             self.alpha_beta_(depth - 1, engine, !camp, camp, alpha, beta);
-        //                         if best.is_none() || tmp > reach {
-        //                             best = Some(to_mv);
-        //                             reach = reach.max(tmp);
-        //                         }
-        //                         engine.undo_mv(&to_mv, ctx);
-        //                     }
-        //                 }
-        //             }
-        //             None => continue,
-        //         }
-        //     }
-        // }
-        // return best;
-
+    pub fn alpha_beta(
+        &mut self,
+        depth: u8,
+        engine: &mut Engine,
+        camp: bool,
+        tp: &ThreadPool,
+    ) -> Option<Move> {
         let alpha = -f32::INFINITY;
         let beta = f32::INFINITY;
         let moves = engine.legal_moves(camp, false);
@@ -491,28 +262,36 @@ impl Robot {
         let search = &*self;
         let chess = &*engine;
 
-        let result: Vec<_> = moves
-            .into_par_iter()
-            .map(|mv| {
-                let mut local_engin = (*chess).clone();
-                let mut local_search = (*search).clone();
-                local_search.reset_stats();
-                let ctx = local_engin.do_mv(&mv);
+        let result: Vec<_> = tp.install(|| {
+            moves
+                .into_par_iter()
+                .map(|mv| {
+                    let mut local_engin = (*chess).clone();
+                    let mut local_search = (*search).clone();
+                    local_search.reset_stats();
+                    let ctx = local_engin.do_mv(&mv);
 
-                let value =
-                    local_search.alpha_beta_(depth - 1, &mut local_engin, !camp, camp, alpha, beta);
+                    let value = local_search.alpha_beta_(
+                        depth - 1,
+                        &mut local_engin,
+                        !camp,
+                        camp,
+                        alpha,
+                        beta,
+                    );
 
-                local_engin.undo_mv(&mv, ctx);
+                    local_engin.undo_mv(&mv, ctx);
 
-                (
-                    mv,
-                    value,
-                    local_search.node_visit,
-                    local_search.beta_cut,
-                    local_search.alpha_cut,
-                )
-            })
-            .collect();
+                    (
+                        mv,
+                        value,
+                        local_search.node_visit,
+                        local_search.beta_cut,
+                        local_search.alpha_cut,
+                    )
+                })
+                .collect()
+        });
 
         if !self.stop.load(Ordering::SeqCst) {
             self.node_visit = result.iter().map(|r| r.2).sum();
@@ -606,7 +385,13 @@ impl Robot {
         return reach;
     }
 
-    pub fn orderring(&mut self, depth: u8, engine: &mut Engine, camp: bool) -> Option<Move> {
+    pub fn orderring(
+        &mut self,
+        depth: u8,
+        engine: &mut Engine,
+        camp: bool,
+        tp: &ThreadPool,
+    ) -> Option<Move> {
         let alpha = -f32::INFINITY;
         let beta = f32::INFINITY;
         let mut moves = engine.legal_moves(camp, false);
@@ -616,29 +401,37 @@ impl Robot {
         let search = &*self;
         let chess = &*engine;
 
-        let result: Vec<_> = moves
-            .into_par_iter()
-            .map(|mv| {
-                let mut local_engin = (*chess).clone();
-                let mut local_search = (*search).clone();
-                local_search.reset_stats();
+        let result: Vec<_> = tp.install(|| {
+            moves
+                .into_par_iter()
+                .map(|mv| {
+                    let mut local_engin = (*chess).clone();
+                    let mut local_search = (*search).clone();
+                    local_search.reset_stats();
 
-                let ctx = local_engin.do_mv(&mv);
+                    let ctx = local_engin.do_mv(&mv);
 
-                let value =
-                    local_search.orderring_(depth - 1, &mut local_engin, !camp, camp, alpha, beta);
+                    let value = local_search.orderring_(
+                        depth - 1,
+                        &mut local_engin,
+                        !camp,
+                        camp,
+                        alpha,
+                        beta,
+                    );
 
-                local_engin.undo_mv(&mv, ctx);
+                    local_engin.undo_mv(&mv, ctx);
 
-                (
-                    mv,
-                    value,
-                    local_search.node_visit,
-                    local_search.beta_cut,
-                    local_search.alpha_cut,
-                )
-            })
-            .collect();
+                    (
+                        mv,
+                        value,
+                        local_search.node_visit,
+                        local_search.beta_cut,
+                        local_search.alpha_cut,
+                    )
+                })
+                .collect()
+        });
 
         if !self.stop.load(Ordering::SeqCst) {
             self.node_visit = result.iter().map(|r| r.2).sum();
@@ -762,6 +555,7 @@ impl Robot {
         ply: usize,
         engine: &mut Engine,
         camp: bool,
+        tp: &ThreadPool,
     ) -> Option<Move> {
         self.node_visit += 1;
         let alpha = -f32::INFINITY;
@@ -773,39 +567,41 @@ impl Robot {
         let search = &*self;
         let chess = &*engine;
 
-        let result: Vec<_> = moves
-            .into_par_iter()
-            .map(|mv| {
-                let mut local_engin = (*chess).clone();
-                let mut local_search = (*search).clone();
-                local_search.reset_stats();
+        let result: Vec<_> = tp.install(|| {
+            moves
+                .into_par_iter()
+                .map(|mv| {
+                    let mut local_engin = (*chess).clone();
+                    let mut local_search = (*search).clone();
+                    local_search.reset_stats();
 
-                let ctx = local_engin.do_mv(&mv);
+                    let ctx = local_engin.do_mv(&mv);
 
-                let value = local_search.quiescence_(
-                    depth - 1,
-                    ply + 1,
-                    &mut local_engin,
-                    !camp,
-                    camp,
-                    alpha,
-                    beta,
-                );
+                    let value = local_search.quiescence_(
+                        depth - 1,
+                        ply + 1,
+                        &mut local_engin,
+                        !camp,
+                        camp,
+                        alpha,
+                        beta,
+                    );
 
-                local_engin.undo_mv(&mv, ctx);
+                    local_engin.undo_mv(&mv, ctx);
 
-                (
-                    mv,
-                    value,
-                    local_search.node_visit,
-                    local_search.node_quisearch_visit,
-                    local_search.max_depth_reached_q,
-                    local_search.hit_depth_quies,
-                    local_search.beta_cut,
-                    local_search.alpha_cut,
-                )
-            })
-            .collect();
+                    (
+                        mv,
+                        value,
+                        local_search.node_visit,
+                        local_search.node_quisearch_visit,
+                        local_search.max_depth_reached_q,
+                        local_search.hit_depth_quies,
+                        local_search.beta_cut,
+                        local_search.alpha_cut,
+                    )
+                })
+                .collect()
+        });
 
         if !self.stop.load(Ordering::SeqCst) {
             self.node_visit = result.iter().map(|r| r.2).sum();
@@ -1023,6 +819,7 @@ impl Robot {
         ply: usize,
         engine: &mut Engine,
         camp: bool,
+        tp: &ThreadPool,
     ) -> Option<Move> {
         self.node_visit += 1;
         let alpha_ = -f32::INFINITY;
@@ -1037,81 +834,66 @@ impl Robot {
 
         let shared_alpha = AtomicU32::new(alpha_.to_bits());
 
-        let result: Vec<_> = moves
-            .into_par_iter()
-            .map(|mv| {
-                let mut local_engin = (*chess).clone();
-                let mut local_search = (*search).clone();
-                local_search.reset_stats();
+        let result: Vec<_> = tp.install(|| {
+            moves
+                .into_par_iter()
+                .map(|mv| {
+                    let mut local_engin = (*chess).clone();
+                    let mut local_search = (*search).clone();
+                    local_search.reset_stats();
 
-                let alpha = f32::from_bits(shared_alpha.load(Ordering::Relaxed));
+                    let alpha = f32::from_bits(shared_alpha.load(Ordering::Relaxed));
 
-                let ctx = local_engin.do_mv(&mv);
+                    let ctx = local_engin.do_mv(&mv);
 
-                let value = local_search.tt_quiescence_(
-                    depth - 1,
-                    ply + 1,
-                    &mut local_engin,
-                    !camp,
-                    camp,
-                    alpha,
-                    beta,
-                    Some(&shared_alpha),
-                );
+                    let value = local_search.tt_quiescence_(
+                        depth - 1,
+                        ply + 1,
+                        &mut local_engin,
+                        !camp,
+                        camp,
+                        alpha,
+                        beta,
+                        Some(&shared_alpha),
+                    );
 
-                local_engin.undo_mv(&mv, ctx);
+                    local_engin.undo_mv(&mv, ctx);
 
-                // #[cfg(target_os = "windows")]
-                let improved_alpha = if !local_search.stop.load(Ordering::SeqCst) {
-                    shared_alpha
-                        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |bits| {
-                            let current = f32::from_bits(bits);
+                    // #[cfg(target_os = "windows")]
+                    let improved_alpha = if !local_search.stop.load(Ordering::SeqCst) {
+                        shared_alpha
+                            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |bits| {
+                                let current = f32::from_bits(bits);
 
-                            if value > current {
-                                Some(value.to_bits())
-                            } else {
-                                None
-                            }
-                        })
-                        .is_ok()
-                } else {
-                    false
-                };
+                                if value > current {
+                                    Some(value.to_bits())
+                                } else {
+                                    None
+                                }
+                            })
+                            .is_ok()
+                    } else {
+                        false
+                    };
 
-                // #[cfg(not(target_os = "windows"))]
-                // improved_alpha = if !local_search.stop.load(Ordering::SeqCst) {
-                //     shared_alpha
-                //         .try_update(Ordering::Relaxed, Ordering::Relaxed, |bits| {
-                //             let current = f32::from_bits(bits);
-
-                //             if value > current {
-                //                 Some(value.to_bits())
-                //             } else {
-                //                 None
-                //             }
-                //         })
-                //         .is_ok();
-                // } else {
-                //     false
-                // };
-
-                (
-                    mv,
-                    value,
-                    local_search.node_visit,
-                    local_search.node_quisearch_visit,
-                    local_search.max_depth_reached_q,
-                    local_search.hit_depth_quies,
-                    local_search.beta_cut,
-                    local_search.alpha_cut,
-                    local_search.tt_read,
-                    local_search.tt_hits,
-                    local_search.tt_cutoffs,
-                    local_search.tt_stores,
-                    improved_alpha,
-                )
-            })
-            .collect();
+                    (
+                        mv,
+                        value,
+                        local_search.node_visit,
+                        local_search.node_quisearch_visit,
+                        local_search.max_depth_reached_q,
+                        local_search.hit_depth_quies,
+                        local_search.beta_cut,
+                        local_search.alpha_cut,
+                        local_search.tt_read,
+                        local_search.tt_hits,
+                        local_search.tt_cutoffs,
+                        local_search.tt_stores,
+                        improved_alpha,
+                    )
+                })
+                .collect()
+        });
 
         if self.stop.load(Ordering::SeqCst) {
             return None;

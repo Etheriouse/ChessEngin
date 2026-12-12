@@ -124,32 +124,4 @@ impl TranspositionTable {
     pub fn next_generation(&self) {
         self.generation.fetch_add(1, Ordering::Relaxed);
     }
-
-    pub fn generation(&self) -> u32 {
-        self.generation.load(Ordering::Relaxed)
-    }
-
-    pub fn memory_usage(&self) -> usize {
-        use std::mem::size_of;
-
-        let mut bytes = size_of::<Self>();
-
-        bytes += self.entry.capacity() * size_of::<RwLock<Vec<Entry>>>();
-
-        for lock in &self.entry {
-            if let Ok(bucket) = lock.read() {
-                bytes += bucket.capacity() * size_of::<Entry>();
-            }
-        }
-
-        bytes
-    }
-
-    pub fn len(&self) -> usize {
-        self.entry
-            .iter()
-            .filter_map(|lock| lock.read().ok())
-            .map(|bucket| bucket.len())
-            .sum()
-    }
 }
