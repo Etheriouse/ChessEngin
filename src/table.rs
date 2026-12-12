@@ -39,15 +39,17 @@ pub struct TranspositionTable {
     pub tt_pow: usize,
     entry: Vec<RwLock<Vec<Entry>>>,
     generation: AtomicU32,
+    bucket_size: usize,
 }
 
 impl TranspositionTable {
-    pub fn new(tt_pow: usize) -> Self {
+    pub fn new(tt_pow: usize, bucket_size: usize) -> Self {
         let size: u64 = (2 as u64).pow(tt_pow as u32);
         Self {
             entry: (0..size).map(|_| RwLock::new(Vec::new())).collect(),
             tt_pow,
             generation: AtomicU32::new(0),
+            bucket_size,
         }
     }
 
@@ -63,22 +65,49 @@ impl TranspositionTable {
     }
 
     pub fn put(&self, mut entry: Entry) {
-        entry.generation = self.generation.load(Ordering::Relaxed);
+        let generation = self.generation.load(Ordering::Relaxed);
+        entry.generation = generation;
+
         let index = entry.hash as usize & (self.entry.len() - 1);
 
         if let Ok(mut bucket) = self.entry[index].write() {
-            match bucket
+            // Position déjà connue
+            if let Some(old) = bucket
                 .iter_mut()
                 .find(|e| e.hash == entry.hash && e.quiesearch == entry.quiesearch)
             {
-                Some(old) => {
-                    if entry.depth >= old.depth {
-                        *old = entry;
-                    } else {
-                        old.generation = entry.generation;
-                    }
+                if entry.depth > old.depth
+                    || (entry.depth == old.depth
+                        && (matches!(entry.flag, Flag::Exact) || !matches!(old.flag, Flag::Exact)))
+                {
+                    *old = entry;
+                } else {
+                    old.generation = generation;
                 }
-                None => bucket.push(entry),
+
+                return;
+            }
+
+            // Il reste de la place
+            if bucket.len() < self.bucket_size {
+                bucket.push(entry);
+                return;
+            }
+
+            // Bucket plein : chercher l'entrée la moins utile
+            let quality = |e: &Entry| {
+                (
+                    std::cmp::Reverse(generation.wrapping_sub(e.generation)),
+                    !e.quiesearch,
+                    e.depth,
+                    matches!(e.flag, Flag::Exact),
+                )
+            };
+
+            if let Some(victim) = bucket.iter_mut().min_by_key(|e| quality(e)) {
+                if quality(&entry) >= quality(victim) {
+                    *victim = entry;
+                }
             }
         }
     }
@@ -93,16 +122,7 @@ impl TranspositionTable {
     }
 
     pub fn next_generation(&self) {
-        let generation = self
-            .generation
-            .fetch_add(1, Ordering::Relaxed)
-            .wrapping_add(1);
-
-        for lock in &self.entry {
-            if let Ok(mut bucket) = lock.write() {
-                bucket.retain(|e| generation.wrapping_sub(e.generation) < 3);
-            }
-        }
+        self.generation.fetch_add(1, Ordering::Relaxed);
     }
 
     pub fn generation(&self) -> u32 {

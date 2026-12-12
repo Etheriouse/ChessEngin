@@ -2,7 +2,7 @@ use core::fmt;
 
 pub const SIZE: i8 = 8;
 
-#[derive(Copy, Clone, PartialEq, Eq, Hash, Debug)]
+#[derive(Copy, Clone, PartialEq, Eq, Hash, Debug, uniffi::Record)]
 pub struct Pos {
     pub i: i8,
     pub j: i8,
@@ -15,7 +15,7 @@ pub struct Piece {
     pub kind: Type,
 }
 
-#[derive(Copy, Clone, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
+#[derive(Copy, Clone, PartialEq, Eq, Hash, Debug, PartialOrd, Ord, uniffi::Enum)]
 pub enum Type {
     King,
     Queen,
@@ -158,5 +158,36 @@ impl Piece {
 
     pub fn value(&self) -> f32 {
         self.kind.value()
+    }
+
+    pub fn to_fen(&self) -> char {
+        let c = match self.kind {
+            Type::King => 'k',
+            Type::Queen => 'q',
+            Type::Rook => 'r',
+            Type::Knight => 'n',
+            Type::Bishop => 'b',
+            Type::Pawn => 'p',
+        };
+
+        if self.color {
+            c.to_ascii_uppercase()
+        } else {
+            c
+        }
+    }
+
+    pub fn from_fen(c: char) -> Option<Self> {
+        let kind = match c.to_ascii_lowercase() {
+            'k' => Type::King,
+            'q' => Type::Queen,
+            'r' => Type::Rook,
+            'n' => Type::Knight,
+            'b' => Type::Bishop,
+            'p' => Type::Pawn,
+            _ => return None,
+        };
+
+        Some(Self::new(c.is_ascii_uppercase(), kind))
     }
 }

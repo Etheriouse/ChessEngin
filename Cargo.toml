@@ -3,11 +3,17 @@ name = "aya_engine"
 version = "1.0.0"
 edition = "2024"
 
+[lib]
+name = "aya_engine"
+path = "src/lib.rs"
+crate-type = ["rlib", "cdylib", "staticlib"]
+
 [dependencies]
 rayon = "1.12.0"
 serde = { version = "1.0.229", features = ["derive"] }
-sola-raylib = "6.4.0"
+thiserror = "2.0.21"
 toml = "1.2.3"
+uniffi = "0.33.0"
 
 [profile.release]
 opt-level = 3

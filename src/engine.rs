@@ -1,16 +1,9 @@
 // all things about manipulation of board
 
 use core::fmt;
-use std::io::{self, BufRead, BufReader, Write};
-use std::process::{Command, Stdio};
 use std::{hash::Hash, vec, write};
 
-#[cfg(target_os = "windows")]
-const STOCKFISH_PATH: &str = r"C:\Stockfish\stockfish.exe";
-
-#[cfg(not(target_os = "windows"))]
-const STOCKFISH_PATH: &str = "stockfish";
-
+use crate::api::ApiErr;
 use crate::chess::{Piece, Pos, SIZE, Type};
 
 const ROOK: &[[i8; 2]] = &[[1, 0], [-1, 0], [0, 1], [0, -1]];
@@ -42,6 +35,8 @@ const START_BLACK_PAWN: i8 = 1;
 const START_WHITE_ROOK: i8 = 7;
 const START_BLACK_ROOK: i8 = 0;
 
+pub const START_FEN: &str = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Data {
     pub king: Pos,
@@ -61,9 +56,15 @@ pub struct Engine {
     pub(crate) pass: Option<Pos>,
     pub(crate) castle_rule: [bool; 4],
 
-    history: Vec<String>,
+    history_san: Vec<String>,
+    history_uci: Vec<String>,
+
+    history_play: Vec<(Move, UndoCtx)>,
+
     pos_history: Vec<u64>,
     pub current_hash: u64,
+
+    initial_fen: String,
 }
 
 /**
@@ -341,6 +342,7 @@ impl Engine {
     }
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UndoCtx {
     pub eat: Option<(Pos, Piece)>,
     pass: Option<Pos>,
@@ -353,7 +355,7 @@ pub struct UndoCtx {
     // hash: u64,
 }
 
-#[derive(Copy, Clone, PartialEq, Eq, Hash)]
+#[derive(Copy, Clone, PartialEq, Eq, Hash, uniffi::Record)]
 pub struct Move {
     pub from: Pos,
     pub to: Pos,
@@ -864,44 +866,44 @@ impl Engine {
  * Reel move
  */
 impl Engine {
-    /**
-     * notation: true = san false = uci
-     */
-    pub fn mv(&mut self, mv: &Move, camp: bool, notation: bool) {
-        let p = self.board[mv.from.index()].expect("nothing here");
-        let mut nmv: String = String::new() + p.san();
-        nmv += &self.san_ambiguity(mv, camp);
-        let ctx = self.do_mv(mv);
-        if ctx.eat.is_some() {
-            nmv += "x";
-        }
-        nmv += mv.to.to_string().as_str();
-        if let Some(t) = mv.prom {
-            nmv += "=";
-            nmv += t.san();
-        }
+    // /**
+    //  * notation: true = san false = uci
+    //  */
+    // pub fn mv(&mut self, mv: &Move, camp: bool, notation: bool) {
+    //     let p = self.board[mv.from.index()].expect("nothing here");
+    //     let mut nmv: String = String::new() + p.san();
+    //     nmv += &self.san_ambiguity(mv, camp);
+    //     let ctx = self.do_mv(mv);
+    //     if ctx.eat.is_some() {
+    //         nmv += "x";
+    //     }
+    //     nmv += mv.to.to_string().as_str();
+    //     if let Some(t) = mv.prom {
+    //         nmv += "=";
+    //         nmv += t.san();
+    //     }
 
-        if p.kind == Type::King && mv.from.i == mv.to.i {
-            if mv.to.j == mv.from.j + 2 {
-                nmv = "O-O".to_owned();
-            } else if mv.from.j == mv.to.j + 2 {
-                nmv = "O-O-O".to_owned();
-            }
-        }
+    //     if p.kind == Type::King && mv.from.i == mv.to.i {
+    //         if mv.to.j == mv.from.j + 2 {
+    //             nmv = "O-O".to_owned();
+    //         } else if mv.from.j == mv.to.j + 2 {
+    //             nmv = "O-O-O".to_owned();
+    //         }
+    //     }
 
-        if self.check(!camp) {
-            nmv += "+";
-        }
-        if self.checkmate(!camp) {
-            nmv += "#";
-        }
+    //     if self.check(!camp) {
+    //         nmv += "+";
+    //     }
+    //     if self.checkmate(!camp) {
+    //         nmv += "#";
+    //     }
 
-        self.history.push(if notation {
-            nmv
-        } else {
-            mv.from.to_string() + &mv.to.to_string()
-        });
-    }
+    //     self.history.push(if notation {
+    //         nmv
+    //     } else {
+    //         mv.from.to_string() + &mv.to.to_string()
+    //     });
+    // }
 
     fn san_ambiguity(&mut self, mv: &Move, camp: bool) -> String {
         let p = self.board[mv.from.index()].expect("nothing here");
@@ -1038,9 +1040,12 @@ impl Engine {
             halfmove: 0,
             castle_rule: [true; 4],
             pass: None,
-            history: vec![],
+            history_play: vec![],
+            history_san: vec![],
+            history_uci: vec![],
             pos_history: vec![0],
             current_hash: 0,
+            initial_fen: START_FEN.to_string(),
         };
 
         engine.current_hash = engine.hash_board();
@@ -1067,9 +1072,12 @@ impl Engine {
             halfmove_clock: 0,
             castle_rule: [false; 4],
             pass: None,
-            history: vec![],
+            history_play: vec![],
+            history_san: vec![],
+            history_uci: vec![],
             pos_history: vec![],
             current_hash: 0,
+            initial_fen: format!("8/8/8/8/8/8/8/8 {} - - 0 1", if played { "w" } else { "b" }),
         }
     }
 
@@ -1082,10 +1090,6 @@ impl Engine {
         } else {
             None
         }
-    }
-
-    pub fn history(&self) -> &Vec<String> {
-        return &self.history;
     }
 
     pub fn restart(&mut self) {
@@ -1130,7 +1134,9 @@ impl Engine {
         self.halfmove = 0;
         self.castle_rule = [true; 4];
         self.pass = None;
-        self.history = vec![];
+        self.history_play = vec![];
+        self.history_san = vec![];
+        self.history_uci = vec![];
         self.pos_history.clear();
         self.current_hash = self.hash_board();
         self.pos_history.push(self.current_hash);
@@ -1204,92 +1210,6 @@ impl Engine {
             "{} {} {} {} {} {}",
             fen, turn, castle, pass, self.halfmove_clock, fullmove
         )
-    }
-
-    pub fn stockfish_evaluate(&self) -> io::Result<f32> {
-        let mut child = Command::new(STOCKFISH_PATH)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()?;
-
-        let mut stdin = child.stdin.take().unwrap();
-        let stdout = child.stdout.take().unwrap();
-
-        let result = (|| -> io::Result<f32> {
-            writeln!(stdin, "uci")?;
-            writeln!(stdin, "isready")?;
-            writeln!(stdin, "position fen {}", self.to_fen())?;
-            writeln!(stdin, "go movetime 500")?;
-            stdin.flush()?;
-
-            let reader = BufReader::new(stdout);
-            let mut evaluation = None;
-
-            for line in reader.lines() {
-                let line = line?;
-
-                if line.starts_with("bestmove") {
-                    break;
-                }
-
-                if !line.starts_with("info ") {
-                    continue;
-                }
-
-                let tokens: Vec<&str> = line.split_whitespace().collect();
-
-                if tokens.contains(&"lowerbound") || tokens.contains(&"upperbound") {
-                    continue;
-                }
-
-                for token in tokens.windows(3) {
-                    match token {
-                        ["score", "cp", value] => {
-                            if let Ok(cp) = value.parse::<f32>() {
-                                evaluation = Some(cp / 100.0);
-                            }
-                        }
-
-                        ["score", "mate", value] => {
-                            if let Ok(mate) = value.parse::<i32>() {
-                                evaluation = Some(if mate > 0 { 1000.0 } else { -1000.0 });
-                            }
-                        }
-
-                        _ => (),
-                    }
-                }
-            }
-
-            let score = evaluation.ok_or_else(|| {
-                io::Error::new(
-                    io::ErrorKind::InvalidData,
-                    "Stockfish: aucune evaluation recue",
-                )
-            })?;
-
-            // Convertir le score du camp au trait
-            // en score du point de vue des Blancs.
-            Ok(if self.halfmove % 2 == 0 {
-                score
-            } else {
-                -score
-            })
-        })();
-
-        let _ = writeln!(stdin, "quit");
-        let _ = stdin.flush();
-
-        drop(stdin);
-
-        if result.is_err() {
-            let _ = child.kill();
-        }
-
-        let _ = child.wait();
-
-        result
     }
 }
 
@@ -1440,6 +1360,387 @@ impl fmt::Display for Move {
 impl fmt::Debug for Move {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         fmt::Display::fmt(self, f)
+    }
+}
+
+#[derive(Debug, uniffi::Enum)]
+pub enum Notation {
+    San,
+    Uci,
+}
+
+// Special api
+impl Engine {
+    pub fn move_piece(&mut self, mv: Move) -> Result<(), ApiErr> {
+        let p = self.board[mv.from.index()].ok_or(ApiErr::PieceNotFound)?;
+        let white = p.color;
+        let mut nmv: String = String::new() + p.san();
+        nmv += &self.san_ambiguity(&mv, white);
+        let ctx = self.do_mv(&mv);
+        if ctx.eat.is_some() {
+            nmv += "x";
+        }
+        nmv += mv.to.to_string().as_str();
+        if let Some(t) = mv.prom {
+            nmv += "=";
+            nmv += t.san();
+        }
+
+        if p.kind == Type::King && mv.from.i == mv.to.i {
+            if mv.to.j == mv.from.j + 2 {
+                nmv = "O-O".to_owned();
+            } else if mv.from.j == mv.to.j + 2 {
+                nmv = "O-O-O".to_owned();
+            }
+        }
+
+        if self.check(!white) {
+            nmv += "+";
+        }
+        if self.checkmate(!white) {
+            nmv += "#";
+        }
+
+        self.history_san.push(nmv);
+        self.history_uci
+            .push(mv.from.to_string() + &mv.to.to_string());
+        self.history_play.push((mv, ctx));
+
+        Ok(())
+    }
+
+    pub fn history(&self, notation: Notation) -> Vec<String> {
+        match notation {
+            Notation::San => self.history_san.clone(),
+            Notation::Uci => self.history_uci.clone(),
+        }
+    }
+
+    pub fn undo(&mut self) -> Result<(), ApiErr> {
+        let (mv, ctx) = self.history_play.pop().ok_or(ApiErr::NoUndoFirstMove)?;
+        self.undo_mv(&mv, ctx);
+        Ok(())
+    }
+
+    pub fn get_fen(&self) -> String {
+        let mut fen = String::with_capacity(96);
+
+        // Board
+        for (i, row) in self.board.chunks(SIZE as usize).enumerate() {
+            let mut empty = 0u8;
+
+            for square in row {
+                match square {
+                    Some(piece) => {
+                        if empty > 0 {
+                            fen.push((b'0' + empty) as char);
+                            empty = 0;
+                        }
+
+                        fen.push(piece.to_fen());
+                    }
+
+                    None => empty += 1,
+                }
+            }
+
+            if empty > 0 {
+                fen.push((b'0' + empty) as char);
+            }
+
+            if i < SIZE as usize - 1 {
+                fen.push('/');
+            }
+        }
+
+        // Active color
+        fen.push_str(if self.played { " w " } else { " b " });
+
+        // Castling rights
+        if self.castle_rule.iter().any(|&right| right) {
+            for (right, c) in self.castle_rule.iter().zip(['K', 'Q', 'k', 'q']) {
+                if *right {
+                    fen.push(c);
+                }
+            }
+        } else {
+            fen.push('-');
+        }
+
+        fen.push(' ');
+
+        // En passant
+        match self.pass {
+            Some(pos) => fen.push_str(&pos.to_string()),
+            None => fen.push('-'),
+        }
+
+        // Halfmove clock and fullmove number
+        fen.push_str(&format!(
+            " {} {}",
+            self.halfmove_clock,
+            self.halfmove / 2 + 1
+        ));
+
+        fen
+    }
+
+    pub fn load_fen(&mut self, fen: &str) -> Result<(), ApiErr> {
+        let fields: Vec<&str> = fen.split_whitespace().collect();
+
+        if fields.len() != 6 {
+            return Err(ApiErr::IncorectFen);
+        }
+
+        let mut board = [None; (SIZE * SIZE) as usize];
+
+        let mut white_king = None;
+        let mut black_king = None;
+
+        // ========================
+        // Board
+        // ========================
+
+        let rows: Vec<&str> = fields[0].split('/').collect();
+
+        if rows.len() != SIZE as usize {
+            return Err(ApiErr::IncorectFen);
+        }
+
+        for (i, row) in rows.iter().enumerate() {
+            let mut j = 0i8;
+
+            for c in row.chars() {
+                if ('1'..='8').contains(&c) {
+                    j += c.to_digit(10).unwrap() as i8;
+
+                    if j > SIZE {
+                        return Err(ApiErr::IncorectFen);
+                    }
+
+                    continue;
+                }
+
+                if j >= SIZE {
+                    return Err(ApiErr::IncorectFen);
+                }
+
+                let piece = Piece::from_fen(c).ok_or(ApiErr::IncorectFen)?;
+
+                let pos = Pos::is(i as i8, j);
+
+                // Locate kings
+                if piece.kind == Type::King {
+                    let king = if piece.color {
+                        &mut white_king
+                    } else {
+                        &mut black_king
+                    };
+
+                    if king.replace(pos).is_some() {
+                        return Err(ApiErr::IncorectFen);
+                    }
+                }
+
+                // Pawns cannot be on the first or last rank
+                if piece.kind == Type::Pawn && (pos.i == 0 || pos.i == SIZE - 1) {
+                    return Err(ApiErr::IncorectFen);
+                }
+
+                board[pos.index()] = Some(piece);
+
+                j += 1;
+            }
+
+            if j != SIZE {
+                return Err(ApiErr::IncorectFen);
+            }
+        }
+
+        let white_king = white_king.ok_or(ApiErr::IncorectFen)?;
+        let black_king = black_king.ok_or(ApiErr::IncorectFen)?;
+
+        // Kings cannot be adjacent
+        if (white_king.i - black_king.i).abs() <= 1 && (white_king.j - black_king.j).abs() <= 1 {
+            return Err(ApiErr::IncorectFen);
+        }
+
+        // ========================
+        // Active color
+        // ========================
+
+        let played = match fields[1] {
+            "w" => true,
+            "b" => false,
+            _ => return Err(ApiErr::IncorectFen),
+        };
+
+        // ========================
+        // Castling rights
+        // ========================
+
+        let mut castle_rule = [false; 4];
+
+        if fields[2] != "-" {
+            for c in fields[2].chars() {
+                let index = match c {
+                    'K' => 0,
+                    'Q' => 1,
+                    'k' => 2,
+                    'q' => 3,
+                    _ => return Err(ApiErr::IncorectFen),
+                };
+
+                if castle_rule[index] {
+                    return Err(ApiErr::IncorectFen);
+                }
+
+                castle_rule[index] = true;
+            }
+        }
+
+        // Check king and rook positions
+        for (index, color, king, rook) in [
+            (0, true, "e1", "h1"),
+            (1, true, "e1", "a1"),
+            (2, false, "e8", "h8"),
+            (3, false, "e8", "a8"),
+        ] {
+            if castle_rule[index]
+                && (board[Pos::at(king).index()] != Some(Piece::new(color, Type::King))
+                    || board[Pos::at(rook).index()] != Some(Piece::new(color, Type::Rook)))
+            {
+                return Err(ApiErr::IncorectFen);
+            }
+        }
+
+        // ========================
+        // En passant
+        // ========================
+
+        let pass = if fields[3] == "-" {
+            None
+        } else {
+            let pos = Pos::at(fields[3]);
+
+            let expected_i = if played { 2 } else { 5 };
+
+            if pos.i != expected_i || board[pos.index()].is_some() {
+                return Err(ApiErr::IncorectFen);
+            }
+
+            let pawn_pos = pos.from(if played { 1 } else { -1 }, 0);
+
+            if board[pawn_pos.index()] != Some(Piece::new(!played, Type::Pawn)) {
+                return Err(ApiErr::IncorectFen);
+            }
+
+            Some(pos)
+        };
+
+        // ========================
+        // Move counters
+        // ========================
+
+        let halfmove_clock = fields[4].parse::<u16>().map_err(|_| ApiErr::IncorectFen)?;
+
+        let fullmove = fields[5].parse::<u32>().map_err(|_| ApiErr::IncorectFen)?;
+
+        let halfmove = fullmove
+            .checked_sub(1)
+            .and_then(|n| n.checked_mul(2))
+            .and_then(|n| n.checked_add(if played { 0 } else { 1 }))
+            .and_then(|n| u16::try_from(n).ok())
+            .ok_or(ApiErr::IncorectFen)?;
+
+        // ========================
+        // Update engine
+        // ========================
+
+        self.board = board;
+        self.played = played;
+
+        self.white.king = white_king;
+        self.black.king = black_king;
+
+        self.white._eat.clear();
+        self.black._eat.clear();
+
+        self.halfmove_clock = halfmove_clock;
+        self.halfmove = halfmove;
+
+        self.pass = pass;
+        self.castle_rule = castle_rule;
+
+        // Reset history
+        self.history_san.clear();
+        self.history_uci.clear();
+        self.history_play.clear();
+        self.pos_history.clear();
+
+        // Recompute Zobrist hash
+        self.current_hash = self.hash_board();
+        self.pos_history.push(self.current_hash);
+
+        // Save starting position
+        self.initial_fen = self.get_fen();
+
+        Ok(())
+    }
+
+    pub fn get_pgn(&self) -> String {
+        let mut pgn = String::with_capacity(256 + self.history_san.len() * 8);
+
+        let result = "*";
+
+        // Headers
+        pgn.push_str("[Event \"Casual Game\"]\n");
+        pgn.push_str("[Site \"?\"]\n");
+        pgn.push_str("[Date \"????.??.??\"]\n");
+        pgn.push_str("[Round \"?\"]\n");
+        pgn.push_str("[White \"White\"]\n");
+        pgn.push_str("[Black \"Black\"]\n");
+        pgn.push_str(&format!("[Result \"{}\"]\n", result));
+
+        // Custom starting position
+        if self.initial_fen != START_FEN {
+            pgn.push_str("[SetUp \"1\"]\n");
+            pgn.push_str(&format!("[FEN \"{}\"]\n", self.initial_fen));
+        }
+
+        pgn.push('\n');
+
+        // Initial color and move number
+        let mut fields = self.initial_fen.split_whitespace();
+
+        let mut white = fields.nth(1).unwrap_or("w") == "w";
+
+        let mut number = fields
+            .nth(3)
+            .and_then(|s| s.parse::<u32>().ok())
+            .unwrap_or(1);
+
+        // Move history
+        for (index, san) in self.history_san.iter().enumerate() {
+            if white {
+                pgn.push_str(&format!("{}. ", number));
+            } else if index == 0 {
+                pgn.push_str(&format!("{}... ", number));
+            }
+
+            pgn.push_str(san);
+            pgn.push(' ');
+
+            if !white {
+                number += 1;
+            }
+
+            white = !white;
+        }
+
+        pgn.push_str(result);
+
+        pgn
     }
 }
 

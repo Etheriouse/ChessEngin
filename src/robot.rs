@@ -9,7 +9,7 @@ use std::{
 };
 
 use rayon::prelude::*;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     chess::{Piece, Pos, SIZE, Type},
@@ -42,7 +42,7 @@ pub struct Robot {
     pub stop: Arc<AtomicBool>,
 }
 
-#[derive(Clone, Copy, Deserialize, Debug)]
+#[derive(Clone, Copy, Deserialize, Serialize, Debug, uniffi::Enum)]
 pub enum TypeSearch {
     Minmax,
     AlphaBeta,
@@ -52,21 +52,21 @@ pub enum TypeSearch {
 }
 
 impl Robot {
-    pub fn level(l: u8, max_q: u64, tt_len: usize) -> Self {
+    pub fn new(evaluation_level: u64, depth_quiesearch: u64, tt_size_pow_2: u64, bucket_size: u64) -> Self {
         Self {
-            level: l,
+            level: evaluation_level as u8,
             node_visit: 0,
             hit_depth_quies: 0,
             max_depth_reached_q: 0,
             node_quisearch_visit: 0,
-            max_depth_quies: max_q,
+            max_depth_quies: depth_quiesearch,
             beta_cut: 0,
             alpha_cut: 0,
             tt_cutoffs: 0,
             tt_hits: 0,
             tt_read: 0,
             tt_stores: 0,
-            tt: Arc::new(TranspositionTable::new(tt_len)),
+            tt: Arc::new(TranspositionTable::new(tt_size_pow_2 as usize, bucket_size as usize)),
             stop: Arc::new(AtomicBool::new(false)),
         }
     }
