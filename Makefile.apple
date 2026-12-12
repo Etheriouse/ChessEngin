@@ -1,0 +1,40 @@
+# GNU Make - macOS host with full Xcode and iOS SDK installed.
+.DEFAULT_GOAL := all
+LIB ?= aya_engine
+TARGET_DIR ?= target
+DIST ?= dist
+CARGO ?= cargo
+RUSTUP ?= rustup
+MAC_TARGETS := x86_64-apple-darwin aarch64-apple-darwin
+IOS_TARGETS := aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+
+.PHONY: all setup macos ios universal simulator-universal clean $(MAC_TARGETS) $(IOS_TARGETS)
+all: macos ios
+macos: universal
+ios: aarch64-apple-ios simulator-universal
+
+setup:
+	$(RUSTUP) target add $(MAC_TARGETS) $(IOS_TARGETS)
+
+$(MAC_TARGETS):
+	$(RUSTUP) target add $@
+	$(CARGO) rustc --release --lib --crate-type cdylib --target $@ --target-dir "$(TARGET_DIR)"
+	mkdir -p "$(DIST)/macos/$@"
+	cp "$(TARGET_DIR)/$@/release/lib$(LIB).dylib" "$(DIST)/macos/$@/"
+
+$(IOS_TARGETS):
+	$(RUSTUP) target add $@
+	$(CARGO) rustc --release --lib --crate-type staticlib --target $@ --target-dir "$(TARGET_DIR)"
+	mkdir -p "$(DIST)/ios/$@"
+	cp "$(TARGET_DIR)/$@/release/lib$(LIB).a" "$(DIST)/ios/$@/"
+
+universal: $(MAC_TARGETS)
+	mkdir -p "$(DIST)/macos/universal"
+	xcrun lipo -create "$(DIST)/macos/x86_64-apple-darwin/lib$(LIB).dylib" "$(DIST)/macos/aarch64-apple-darwin/lib$(LIB).dylib" -output "$(DIST)/macos/universal/lib$(LIB).dylib"
+
+simulator-universal: aarch64-apple-ios-sim x86_64-apple-ios
+	mkdir -p "$(DIST)/ios/simulator-universal"
+	xcrun lipo -create "$(DIST)/ios/aarch64-apple-ios-sim/lib$(LIB).a" "$(DIST)/ios/x86_64-apple-ios/lib$(LIB).a" -output "$(DIST)/ios/simulator-universal/lib$(LIB).a"
+
+clean:
+	rm -rf "$(DIST)/macos" "$(DIST)/ios"

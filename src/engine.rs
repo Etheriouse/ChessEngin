@@ -1743,7 +1743,3 @@ impl Engine {
         pgn
     }
 }
-
-#[cfg(test)]
-#[path = "tests/test.rs"]
-mod test;

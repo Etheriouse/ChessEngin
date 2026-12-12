@@ -1,0 +1,27 @@
+# GNU Make - Android NDK r28+ and cargo-ndk required.
+# Works on Windows, Linux and macOS with the corresponding NDK.
+.DEFAULT_GOAL := all
+TARGET_DIR ?= target
+DIST ?= dist
+CARGO ?= cargo
+RUSTUP ?= rustup
+API ?= 24
+ABIS ?= arm64-v8a armeabi-v7a x86_64 x86
+ALL_ABIS := arm64-v8a armeabi-v7a x86_64 x86
+RUST_arm64-v8a := aarch64-linux-android
+RUST_armeabi-v7a := armv7-linux-androideabi
+RUST_x86_64 := x86_64-linux-android
+RUST_x86 := i686-linux-android
+
+.PHONY: all setup install-ndk-tool $(ALL_ABIS)
+all: $(ABIS)
+
+setup:
+	$(RUSTUP) target add $(foreach abi,$(ABIS),$(RUST_$(abi)))
+
+install-ndk-tool:
+	$(CARGO) install cargo-ndk --locked
+
+$(ALL_ABIS):
+	$(RUSTUP) target add $(RUST_$@)
+	$(CARGO) ndk -t $@ --platform $(API) -o "$(DIST)/android" build --release --lib --target-dir "$(TARGET_DIR)"

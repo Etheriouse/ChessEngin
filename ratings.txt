@@ -1,9 +1,0 @@
-
-   # PLAYER           :  RATING  ERROR  POINTS  PLAYED   (%)
-   1 AyaEngin-V6      :  1856.1  131.4    29.5      40    74
-   2 AyaEngin-V5      :  1791.7  126.5    25.0      40    62
-   3 Stockfish1500    :  1500.0   ----     5.5      40    14
-
-White advantage = 0.00 +/- 0.00
-Draw rate (equal opponents) = 50.00 % +/- 0.00
-

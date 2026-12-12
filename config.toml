@@ -1,34 +1,7 @@
-[window]
-width = 1600
-height = 900
-fps = 60
-
-[engine]
-depth = 8
-threads = 20
-# Minmax
-# AlphaBeta
-# Orderring
-# Quiesearch
-# TranspositionTable
 search = "TranspositionTable"
-max_depth_quies = 20
-iterative_deepening = true
-# duration in ms
-duration = 5000
-# uci protocol ignore all option here
-uci_protocol = false
-bench = false
-
-[game]
-# true = white, false = black
-played = true
-f3 = true
-# need to be excusif
-ia_play = true
-ia_self = false
-
-# size of transpo table 2^tt_pow
-tt_pow = 18
-ia_level = 6
-min = 120
+threads = 20
+depth = 8
+evaluation_function = 6
+depth_of_quiesearch = 20
+transposition_table_size_by_pow_2 = 18
+bucket_size = 16

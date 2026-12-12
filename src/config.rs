@@ -11,6 +11,4 @@ pub struct Config {
     pub depth_of_quiesearch: u64,
     pub transposition_table_size_by_pow_2: u64,
     pub bucket_size: u64,
-    pub duration_of_iterative_deepening: u64,
-    pub iterative_deepening: bool,
 }

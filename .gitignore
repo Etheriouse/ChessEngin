@@ -68,9 +68,7 @@ vcpkg_installed/
 Testing/
 .cache/
 
-
-*.html
-*.csv
-*.pgn
-*.chess
-!/openings/**/*.pgn
+!/dist/**/*.dll
+!/dist/**/*.so
+!/dist/**/*.dylib
+!/dist/**/*.a

@@ -1,0 +1,25 @@
+# GNU Make - Windows with Rust MSVC and Visual Studio C++ Build Tools.
+# Run from Windows (PowerShell available), not WSL.
+.DEFAULT_GOAL := all
+LIB ?= aya_engine
+TARGET_DIR ?= target
+DIST ?= dist
+CARGO ?= cargo
+RUSTUP ?= rustup
+POWERSHELL ?= powershell.exe
+ALL_TARGETS := x86_64-pc-windows-msvc aarch64-pc-windows-msvc i686-pc-windows-msvc
+TARGETS ?= $(ALL_TARGETS)
+
+.PHONY: all setup clean $(ALL_TARGETS)
+all: $(TARGETS)
+
+setup:
+	$(RUSTUP) target add $(TARGETS)
+
+$(ALL_TARGETS):
+	$(RUSTUP) target add $@
+	$(CARGO) rustc --release --lib --crate-type cdylib --target $@ --target-dir "$(TARGET_DIR)"
+	$(POWERSHELL) -NoProfile -NonInteractive -Command "New-Item -ItemType Directory -Force -Path '$(DIST)/windows/$@' -ErrorAction Stop | Out-Null; Copy-Item -LiteralPath '$(TARGET_DIR)/$@/release/$(LIB).dll' -Destination '$(DIST)/windows/$@/' -Force -ErrorAction Stop"
+
+clean:
+	$(POWERSHELL) -NoProfile -NonInteractive -Command "if (Test-Path -LiteralPath '$(DIST)/windows') { Remove-Item -LiteralPath '$(DIST)/windows' -Recurse -Force -ErrorAction Stop }"

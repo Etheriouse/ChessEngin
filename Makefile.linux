@@ -1,0 +1,37 @@
+# GNU Make - Linux glibc (Ubuntu/WSL recommended).
+.DEFAULT_GOAL := all
+LIB ?= aya_engine
+TARGET_DIR ?= target
+DIST ?= dist
+CARGO ?= cargo
+RUSTUP ?= rustup
+
+COMMON := x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu
+EXTRA := i686-unknown-linux-gnu armv7-unknown-linux-gnueabihf riscv64gc-unknown-linux-gnu powerpc64le-unknown-linux-gnu s390x-unknown-linux-gnu
+ALL_TARGETS := $(COMMON) $(EXTRA)
+TARGETS ?= $(ALL_TARGETS)
+
+LINKER_x86_64-unknown-linux-gnu ?= x86_64-linux-gnu-gcc
+LINKER_aarch64-unknown-linux-gnu ?= aarch64-linux-gnu-gcc
+LINKER_i686-unknown-linux-gnu ?= i686-linux-gnu-gcc
+LINKER_armv7-unknown-linux-gnueabihf ?= arm-linux-gnueabihf-gcc
+LINKER_riscv64gc-unknown-linux-gnu ?= riscv64-linux-gnu-gcc
+LINKER_powerpc64le-unknown-linux-gnu ?= powerpc64le-linux-gnu-gcc
+LINKER_s390x-unknown-linux-gnu ?= s390x-linux-gnu-gcc
+
+.PHONY: all common extended setup clean $(ALL_TARGETS)
+all: $(TARGETS)
+common: $(COMMON)
+extended: $(EXTRA)
+
+setup:
+	$(RUSTUP) target add $(TARGETS)
+
+$(ALL_TARGETS):
+	$(RUSTUP) target add $@
+	$(CARGO) rustc --release --lib --crate-type cdylib --target $@ --target-dir "$(TARGET_DIR)" --config 'target.$@.linker="$(LINKER_$@)"'
+	mkdir -p "$(DIST)/linux/$@"
+	cp "$(TARGET_DIR)/$@/release/lib$(LIB).so" "$(DIST)/linux/$@/"
+
+clean:
+	rm -rf "$(DIST)/linux"
